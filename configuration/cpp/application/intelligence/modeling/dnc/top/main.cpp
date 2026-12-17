@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,42 +42,79 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <cassert>
-#include <iostream>
-#include <random>
+#include "../../../../../library/intelligence/modeling/dnc/accelerator_controller.hpp"
+#include <cmath>
 
-#include "../../../../library/nn/dnc/accelerator_controller.hpp"
+int main(void) {
+  {
+    const auto actual = dnc_modeling_dnc_top_interface_vector(
+        2, 2, std::vector<double>{0.375, 0.75, 0.25, 0.625}, std::vector<double>{0.5, 0.875});
+    const auto expected = std::vector<double>{0.84375, 0.671875};
+    if (actual.size() != expected.size()) return 1;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
+  {
+    const auto actual = dnc_modeling_dnc_top_interface_matrix(
+        2, 2, 2, std::vector<double>{0.5, 0.875, 0.375, 0.75, 0.25, 0.625, 0.125, 0.5},
+        std::vector<double>{0.625, 0.125});
+    const auto expected = std::vector<double>{0.421875, 0.328125, 0.234375, 0.140625};
+    if (actual.size() != expected.size()) return 1;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
+  {
+    const auto actual = dnc_modeling_dnc_top_output_vector(
+        2, 2, 2, 2, std::vector<double>{0.625, 0.125, 0.5, 0.875, 0.375, 0.75, 0.25, 0.625},
+        std::vector<double>{0.75, 0.25, 0.625, 0.125}, std::vector<double>{0.875, 0.375, 0.75, 0.25},
+        std::vector<double>{0.125, 0.5});
+    const auto expected = std::vector<double>{1.21875, 0.921875};
+    if (actual.size() != expected.size()) return 1;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
+  {
+    const auto actual = dnc_modeling_dnc_top_interface_top(
+        2, 2, 2, std::vector<double>{0.5, 0.875, 0.375, 0.75}, std::vector<double>{0.625, 0.125, 0.5, 0.875});
+    const auto expected =
+        std::vector<double>{0.5495692405381538, 0.5775845567710773, 0.551230753215612, 0.5676154807063281};
+    if (actual.size() != expected.size()) return 1;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
+  {
+    const auto actual = dnc_modeling_dnc_top_top(
+        2, 2, 2, 2, 2, std::vector<double>{0.75, 0.25, 0.625, 0.125},
+        std::vector<double>{0.875, 0.375, 0.75, 0.25},
+        std::vector<double>{0.125, 0.5, 0.875, 0.375, 0.75, 0.25, 0.625, 0.125},
+        std::vector<double>{0.25, 0.625, 0.125, 0.5}, std::vector<double>{0.375, 0.75});
+    const auto expected = std::vector<double>{1.6527512663613795, 1.6605634716932394};
+    if (actual.size() != expected.size()) return 1;
+    for (std::size_t i = 0; i < expected.size(); ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
 
-using namespace std;
+  // PU-DNC first frame after reset.
+  {
+    const auto actual = accelerator_top_frame(
+        1, 2, 2, 1, 1, 1, {-0.375}, {-0.375}, {-0.375}, {0.5, 0.25, 0.5, -0.5, 0.25, -0.5},
+        {0.5, -0.125, -0.125, 0.0, 0.375, -0.5}, {0.5}, {-0.375}, {0.25, 0.25}, {-0.125,
+        0.5}, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+    const double expected[] = {-0.08186184113026594, 0.32744736452106377, 0.6548947290421275, 0.0, 0.0, 0.0, 0.0, 0.375, 0.125, 0.375, 0.125, 0.0, 0.0, 0.0, 0.0, 0.16666666666666666, 0.16666666666666666};
+    for (int i = 0; i < 17; ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
 
-int main() {
-
-  std::random_device rd;
-  std::mt19937 gen(rd());
-  std::uniform_real_distribution<double> dis(0.0, 1.0);
-
-  double data_a_in = dis(gen);
-  double data_b_in = dis(gen);
-
-  double data_out;
-
-  accelerator_top top;
-
-  data_out = data_a_in + data_b_in;
-
-  assert(top.accelerator_scalar_adder(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in - data_b_in;
-
-  assert(top.accelerator_scalar_subtract(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in * data_b_in;
-
-  assert(top.accelerator_scalar_multiplier(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in / data_b_in;
-
-  assert(top.accelerator_scalar_divider(data_a_in, data_b_in) == data_out);
-
+  // PU-DNC next frame with retained state.
+  {
+    const auto actual = accelerator_top_frame(
+        1, 2, 2, 1, 1, 1, {-0.375}, {-0.375}, {-0.375}, {0.5, 0.25, 0.5, -0.5, 0.25, -0.5},
+        {0.5, -0.125, -0.125, 0.0, 0.375, -0.5}, {0.5}, {-0.375}, {0.25, 0.25}, {-0.125,
+        0.5}, {0.6548947290421275, 0.0, 0.0, 0.0, 0.0, 0.375, 0.125, 0.375, 0.125, 0.0,
+        0.0, 0.0, 0.0, 0.16666666666666666, 0.16666666666666666});
+    const double expected[] = {-0.09622589994359367, 0.42034979788945664, 0.8265211165328805, 0.051426216573578744, 0.13481222075397206, 0.34375, 0.11458333333333333, 0.1570518567122889, 0.411706537785556, 0.3187674587755971, 0.4656117384733254, 0.0, 0.019631482089036114, 0.1543899516695835, 0.0, 0.15460710194334576, 0.1513668424834734};
+    for (int i = 0; i < 17; ++i)
+      if (!(std::abs(actual[i] - expected[i]) < 1e-10)) return 1;
+  }
   return 0;
 }

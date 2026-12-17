@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -44,7 +44,28 @@
 
 package main
 
-import "fmt"
+import (
+	model "go/library/intelligence/modeling/dnc/read_heads"
+	"math"
+)
+
+func checkAcceleratorReadContentWeighting() {
+	{
+		actual := model.AcceleratorReadContentWeighting(2, 2, 2, []float64{0.5, 0.875, 0.375, 0.75}, []float64{0.625, 0.125}, []float64{0.75, 0.25, 0.625, 0.125})
+		expected := []float64{0.5138184440847081, 0.48618155591529183, 0.5029114098350633, 0.4970885901649367}
+		if len(actual) != len(expected) {
+			panic("Output size")
+		}
+		for i, value := range expected {
+			if !(math.Abs(actual[i]-value) < 1e-10) {
+				panic("read_content_weighting")
+			}
+		}
+	}
+}
+
 func main() {
-  fmt.Println("Hello QueenField!")
+	checkAcceleratorReadContentWeighting()
+	checkAcceleratorReadVectors()
+	checkAcceleratorReadWeighting()
 }

@@ -9,8 +9,8 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
+##              PU-DNC                                                           ##
+##              Discrete-time state-space model                                  ##
 ##                                                                               ##
 ###################################################################################
 

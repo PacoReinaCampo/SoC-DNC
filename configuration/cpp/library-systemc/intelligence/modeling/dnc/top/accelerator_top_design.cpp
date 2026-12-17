@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,22 +42,86 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include "systemc.h"
+#include "../../../../../library/intelligence/modeling/dnc/accelerator_controller.hpp"
+#include <systemc>
+#include <stdexcept>
+#include <exception>
 
-SC_MODULE(adder) {
-  sc_in_clk clock;
-  sc_in<int> A;
-  sc_in<int> B;
+// Transaction model. Load row-major operands before the rising edge of start.
+SC_MODULE(dnc_modeling_dnc_top_top_design) {
+  sc_core::sc_in<bool> clk, rst_n, start;
+  sc_core::sc_out<bool> ready, error;
+  std::size_t h{};
+  std::size_t n{};
+  std::size_t m{};
+  std::size_t p{};
+  std::size_t d{};
+  std::vector<double> keys{};
+  std::vector<double> memory{};
+  std::vector<double> projection{};
+  std::vector<double> direct{};
+  std::vector<double> hidden{};
+  std::vector<double> result{};
 
-  sc_out<int> out;
+  // Sample a complete DNC frame on start. Keep one state per hardware instance.
+  bool use_frame{};
+  struct Frame {
+    std::size_t inputs{};
+    std::size_t outputs{};
+    std::size_t slots{};
+    std::size_t width{};
+    std::size_t neurons{};
+    std::size_t heads{};
+    std::vector<double> weights;
+    std::vector<double> keys;
+    std::vector<double> recurrent;
+    std::vector<double> projection;
+    std::vector<double> decoder;
+    std::vector<double> bias;
+    std::vector<double> data;
+    std::vector<double> readout;
+    std::vector<double> direct;
+  } frame;
+  std::vector<double> history;
+  std::vector<std::size_t> dimensions;
 
-  SC_CTOR(adder) {
-    // cout<<"Constructor called\n";
-    SC_METHOD(add);
-    sensitive << A << B << clock.pos();
+  void tick() {
+    ready.write(false);
+    error.write(false);
+    if (!rst_n.read()) {
+      history.clear();
+      dimensions.clear();
+      result = {};
+      return;
+    }
+    if (!start.read()) return;
+    try {
+      if (use_frame) {
+        const std::vector<std::size_t> shape = {frame.inputs, frame.outputs, frame.slots, frame.width, frame.neurons, frame.heads};
+        for (auto extent : shape)
+          if (extent == 0 || extent > 15) throw std::invalid_argument("Invalid DNC extent");
+        const auto prior = dimensions == shape ? history : std::vector<double>(
+            frame.neurons + frame.slots * frame.width + 3 * frame.slots + frame.slots * frame.slots + frame.heads * frame.slots, 0.0);
+        result = accelerator_top_frame(
+            frame.inputs, frame.outputs, frame.slots, frame.width, frame.neurons, frame.heads,
+            frame.weights, frame.keys, frame.recurrent, frame.projection, frame.decoder,
+            frame.bias, frame.data, frame.readout, frame.direct, prior);
+        history.assign(result.begin() + frame.outputs, result.end());
+        dimensions = shape;
+        result.resize(frame.outputs);
+      } else {
+        result = dnc_modeling_dnc_top_top(h, n, m, p, d, keys, memory, projection, direct, hidden);
+      }
+    } catch (const std::exception&) {
+      error.write(true);
+      result = {};
+    }
+    ready.write(true);
   }
 
-  void add() {
-    out.write(A.read() + B.read());
+  SC_CTOR(dnc_modeling_dnc_top_top_design) {
+    SC_METHOD(tick);
+    sensitive << clk.pos();
+    dont_initialize();
   }
 };

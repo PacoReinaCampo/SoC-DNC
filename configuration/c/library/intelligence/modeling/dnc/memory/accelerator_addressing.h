@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,16 +42,29 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <stdio.h>
-#include <stdlib.h>
+#pragma once
 
-#define SIZE_IN 3
+#include <stdbool.h>
+#include <stddef.h>
 
-#define SIZE_I_IN 3
-#define SIZE_J_IN 3
-#define SIZE_K_IN 3
+// Row-major arrays. Provide disjoint output storage. False indicates an invalid input.
 
-double accelerator_addressing_adder(double, double);
-double accelerator_addressing_subtractor(double, double);
-double accelerator_addressing_multiplier(double, double);
-double accelerator_addressing_divider(double, double);
+// Combine content addressing with usage-based write allocation.
+// keys[n], strength, memory[m,n], usage[m], allocation_gate, write_gate -> result[m].
+bool dnc_modeling_dnc_memory_addressing(size_t n, size_t m, const double *keys, double strength,
+                                       const double *memory, const double *usage, double allocation_gate,
+                                       double write_gate, double *result);
+
+// PU-DNC frame. Use flat row-major arrays and positive 4-bit dimensions.
+// Gates are write then allocation. Modes are backward, content, forward.
+// Return the head read vectors followed by the next state.
+// State order: memory, usage, write weights, precedence, links, read weights.
+// Supply zeros after reset or a dimension change. Otherwise feed back the previous state.
+// readKeys[heads * width], readStrength[heads], freeGate[heads], modes[heads * 3],
+// writeKey[width], writeStrength[1], erase[width], value[width], gates[2], previous[slots *
+// width + slots + slots + slots + slots * slots + heads * slots] -> result[heads * width +
+// slots * width + slots + slots + slots + slots * slots + heads * slots].
+bool accelerator_addressing_frame(size_t slots, size_t width, size_t heads, const double *readKeys,
+    const double *readStrength, const double *freeGate, const double *modes,
+    const double *writeKey, const double *writeStrength, const double *erase, const double *value,
+    const double *gates, const double *previous, double *result);

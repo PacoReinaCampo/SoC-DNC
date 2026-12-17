@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,9 +42,50 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-package main
+package memory
 
-import "fmt"
-func main() {
-  fmt.Println("Hello QueenField!")
+import "math"
+
+// Softmax of strength-scaled cosine similarities.
+// keys[n], strength, memory[m,n] -> result[m].
+func AcceleratorVectorContentBasedAddressing(n int, m int, keys []float64, strength float64, memory []float64) []float64 {
+	if n <= 0 || m <= 0 || len(keys) != n || len(memory) != m*n {
+		panic("Invalid vector_content_based_addressing dimensions")
+	}
+	scores := make([]float64, m)
+	result := make([]float64, m)
+	var peak float64
+	var total float64
+	var dot float64
+	var aa float64
+	var bb float64
+	for i := 0; i < m; i++ {
+		dot = 0.0
+		aa = 0.0
+		bb = 0.0
+		for j := 0; j < n; j++ {
+			dot = dot + (keys[j] * memory[i*n+j])
+			aa = aa + (keys[j] * keys[j])
+			bb = bb + (memory[i*n+j] * memory[i*n+j])
+		}
+		scores[i] = 0.0
+		if aa*bb > 0 {
+			scores[i] = strength * (dot / math.Sqrt(aa*bb))
+		}
+	}
+	peak = scores[0]
+	for i := 0; i < m; i++ {
+		if scores[i] > peak {
+			peak = scores[i]
+		}
+	}
+	total = 0.0
+	for i := 0; i < m; i++ {
+		scores[i] = math.Exp((scores[i] - peak))
+		total = total + scores[i]
+	}
+	for i := 0; i < m; i++ {
+		result[i] = (scores[i] / total)
+	}
+	return result
 }

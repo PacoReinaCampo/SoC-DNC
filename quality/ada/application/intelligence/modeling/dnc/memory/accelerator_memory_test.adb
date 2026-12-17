@@ -9,8 +9,8 @@
 --                  |_|                                                          --
 --                                                                               --
 --                                                                               --
---              Peripheral-NTM for MPSoC                                         --
---              Neural Turing Machine for MPSoC                                  --
+--              PU-DNC                                                           --
+--              Numerical accelerator model                                      --
 --                                                                               --
 -----------------------------------------------------------------------------------
 
@@ -42,69 +42,182 @@
 --                                                                               --
 -----------------------------------------------------------------------------------
 
-with Ada.Text_IO;
-use Ada.Text_IO;
-
-with System.Assertions;
-
+with accelerator_vector_content_based_addressing;
+with accelerator_matrix_content_based_addressing;
+with accelerator_sort_vector;
+with accelerator_allocation_weighting;
 with accelerator_addressing;
-use accelerator_addressing;
+with accelerator_forward_weighting;
+with accelerator_backward_weighting;
+with accelerator_memory_matrix;
+with accelerator_memory_retention_vector;
+with accelerator_precedence_weighting;
+with accelerator_temporal_link_matrix;
+with accelerator_usage_vector;
 
 procedure accelerator_memory_test is
-
-  data_a_in : float := 48.0;
-  data_b_in : float := 16.0;
- 
-  data_out : float;
-
 begin
+  declare
+    actual : constant accelerator_vector_content_based_addressing.Vector := accelerator_vector_content_based_addressing.Evaluate(2, 2, (0.375, 0.75), 0.5, (0.625, 0.125, 0.5, 0.875));
+    expected : constant accelerator_vector_content_based_addressing.Vector (0 .. 1) := (0.4520825428585046, 0.5479174571414954);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "vector_content_based_addressing";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_matrix_content_based_addressing.Vector := accelerator_matrix_content_based_addressing.Evaluate(2, 2, 2, (0.5, 0.875, 0.375, 0.75), (0.625, 0.125), (0.75, 0.25, 0.625, 0.125));
+    expected : constant accelerator_matrix_content_based_addressing.Vector (0 .. 3) := (0.5138184440847081, 0.48618155591529183, 0.5029114098350633, 0.4970885901649367);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "matrix_content_based_addressing";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_sort_vector.Vector := accelerator_sort_vector.Evaluate(2, (0.25, 0.625));
+    expected : constant accelerator_sort_vector.Vector (0 .. 1) := (0.0, 1.0);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "sort_vector";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_allocation_weighting.Vector := accelerator_allocation_weighting.Evaluate(2, (0.25, 0.625));
+    expected : constant accelerator_allocation_weighting.Vector (0 .. 1) := (0.75, 0.09375);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "allocation_weighting";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_addressing.Vector := accelerator_addressing.Evaluate(2, 2, (0.375, 0.75), 0.5, (0.625, 0.125, 0.5, 0.875), (0.75, 0.25), 0.5, 0.5);
+    expected : constant accelerator_addressing.Vector (0 .. 1) := (0.12864563571462614, 0.32447936428537383);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "addressing";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_forward_weighting.Vector := accelerator_forward_weighting.Evaluate(2, 2, (0.375, 0.75, 0.25, 0.625), (0.5, 0.875, 0.375, 0.75));
+    expected : constant accelerator_forward_weighting.Vector (0 .. 3) := (0.84375, 0.671875, 0.703125, 0.5625);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "forward_weighting";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_backward_weighting.Vector := accelerator_backward_weighting.Evaluate(2, 2, (0.375, 0.75, 0.25, 0.625), (0.5, 0.875, 0.375, 0.75));
+    expected : constant accelerator_backward_weighting.Vector (0 .. 3) := (0.40625, 0.921875, 0.328125, 0.75);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "backward_weighting";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_memory_matrix.Vector := accelerator_memory_matrix.Evaluate(2, 2, (0.375, 0.75, 0.25, 0.625), (0.5, 0.875), (0.625, 0.125), (0.75, 0.25));
+    expected : constant accelerator_memory_matrix.Vector (0 .. 3) := (0.546875, 0.71875, 0.6328125, 0.59765625);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "memory_matrix";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_memory_retention_vector.Vector := accelerator_memory_retention_vector.Evaluate(2, 2, (0.375, 0.75, 0.25, 0.625), (0.5, 0.875));
+    expected : constant accelerator_memory_retention_vector.Vector (0 .. 1) := (0.634765625, 0.283203125);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "memory_retention_vector";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_precedence_weighting.Vector := accelerator_precedence_weighting.Evaluate(2, (0.25, 0.625), (0.375, 0.75));
+    expected : constant accelerator_precedence_weighting.Vector (0 .. 1) := (0.296875, 0.71875);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "precedence_weighting";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_temporal_link_matrix.Vector := accelerator_temporal_link_matrix.Evaluate(2, (0.25, 0.625, 0.125, 0.5), (0.375, 0.75), (0.5, 0.875));
+    expected : constant accelerator_temporal_link_matrix.Vector (0 .. 3) := (0.0, 0.25, 0.359375, 0.0);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "temporal_link_matrix";
+      end if;
+    end loop;
+  end;
+  declare
+    actual : constant accelerator_usage_vector.Vector := accelerator_usage_vector.Evaluate(2, (0.25, 0.625), (0.375, 0.75), (0.5, 0.875));
+    expected : constant accelerator_usage_vector.Vector (0 .. 1) := (0.265625, 0.79296875);
+  begin
+    if actual'Length /= expected'Length then raise Program_Error; end if;
+    for i in expected'Range loop
+      if not (abs (actual(i) - expected(i)) < 1.0E-10) then
+        raise Program_Error with "usage_vector";
+      end if;
+    end loop;
+  end;
 
-  accelerator_addressing.accelerator_scalar_adder(
-    data_a_in => data_a_in,
-    data_b_in => data_b_in,
-    data_out  => data_out
-  );
+  -- PU-DNC first frame after reset.
+  declare
+    actual : constant accelerator_addressing.Vector := accelerator_addressing.Evaluate_Frame
+      (2, 1, 1, (0 => 0.0), (0 => 0.125), (0 => 0.5), (0.39099131515943186, 0.304504342420284,
+       0.304504342420284), (0 => 0.5), (0 => 0.5), (0 => 0.375), (0 => -0.25), (0.125,
+       0.375), (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+    expected : constant accelerator_addressing.Vector := (-0.004757880350316938, -0.021484375, -0.009765625, 0.0, 0.0, 0.0859375, 0.0390625, 0.0859375, 0.0390625, 0.0, 0.0, 0.0, 0.0, 0.152252171210142, 0.152252171210142);
+  begin
+    for i in expected'Range loop
+      if not (abs (actual (i) - expected (i)) < 1.0E-10) then
+        raise Program_Error with "addressing frame";
+      end if;
+    end loop;
+  end;
 
-  pragma Assert (data_a_in + data_b_in = data_out, "Scalar Adder");
-
-  Put(float'Image(data_out));
-
-  New_Line;
-
-  accelerator_addressing.accelerator_scalar_substractor(
-    data_a_in => data_a_in,
-    data_b_in => data_b_in,
-    data_out  => data_out
-  );
-
-  pragma Assert (data_a_in - data_b_in = data_out, "Scalar Substractor");
-
-  Put(float'Image(data_out));
-
-  New_Line;
-
-  accelerator_addressing.accelerator_scalar_multiplier(
-    data_a_in => data_a_in,
-    data_b_in => data_b_in,
-    data_out  => data_out
-  );
-
-  pragma Assert (data_a_in * data_b_in = data_out, "Scalar Multiplier");
-
-  Put(float'Image(data_out));
-
-  New_Line;
-
-  accelerator_addressing.accelerator_scalar_divider(
-    data_a_in => data_a_in,
-    data_b_in => data_b_in,
-    data_out  => data_out
-  );
-
-  pragma Assert (data_a_in / data_b_in = data_out, "Scalar Divider");
-
-  Put(float'Image(data_out));
-
-  New_Line;
-
+  -- PU-DNC next frame with retained state.
+  declare
+    actual : constant accelerator_addressing.Vector := accelerator_addressing.Evaluate_Frame
+      (2, 1, 1, (0 => 0.0), (0 => 0.125), (0 => 0.5), (0.39099131515943186, 0.304504342420284,
+       0.304504342420284), (0 => 0.5), (0 => 0.5), (0 => 0.375), (0 => -0.25), (0.125,
+       0.375), (-0.021484375, -0.009765625, 0.0, 0.0, 0.0859375, 0.0390625, 0.0859375,
+       0.0390625, 0.0, 0.0, 0.0, 0.0, 0.152252171210142, 0.152252171210142));
+    expected : constant accelerator_addressing.Vector := (-0.009442774670934712, -0.03131207877052168, -0.03051856661753752, 0.07939541451831422, 0.036088824781051916, 0.04061985332397257, 0.0842458363383882, 0.11582670811861344, 0.11843077033595223, 0.0, 0.0015867130204676783, 0.0072398765603302355, 0.0, 0.15275671813690803, 0.15268227824395264);
+  begin
+    for i in expected'Range loop
+      if not (abs (actual (i) - expected (i)) < 1.0E-10) then
+        raise Program_Error with "addressing frame";
+      end if;
+    end loop;
+  end;
 end accelerator_memory_test;

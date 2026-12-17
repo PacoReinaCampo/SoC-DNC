@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,22 +42,82 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include "systemc.h"
+#include "../../../../../library/intelligence/modeling/dnc/accelerator_controller.hpp"
+#include <systemc>
+#include <stdexcept>
+#include <exception>
 
-SC_MODULE(adder) {
-  sc_in_clk clock;
-  sc_in<int> A;
-  sc_in<int> B;
+// Transaction model. Load row-major operands before the rising edge of start.
+SC_MODULE(dnc_modeling_dnc_memory_addressing_design) {
+  sc_core::sc_in<bool> clk, rst_n, start;
+  sc_core::sc_out<bool> ready, error;
+  std::size_t n{};
+  std::size_t m{};
+  std::vector<double> keys{};
+  double strength{};
+  std::vector<double> memory{};
+  std::vector<double> usage{};
+  double allocation_gate{};
+  double write_gate{};
+  std::vector<double> result{};
 
-  sc_out<int> out;
+  // Sample a complete DNC frame on start. Keep one state per hardware instance.
+  bool use_frame{};
+  struct Frame {
+    std::size_t slots{};
+    std::size_t width{};
+    std::size_t heads{};
+    std::vector<double> readKeys;
+    std::vector<double> readStrength;
+    std::vector<double> freeGate;
+    std::vector<double> modes;
+    std::vector<double> writeKey;
+    std::vector<double> writeStrength;
+    std::vector<double> erase;
+    std::vector<double> value;
+    std::vector<double> gates;
+  } frame;
+  std::vector<double> history;
+  std::vector<std::size_t> dimensions;
 
-  SC_CTOR(adder) {
-    // cout<<"Constructor called\n";
-    SC_METHOD(add);
-    sensitive << A << B << clock.pos();
+  void tick() {
+    ready.write(false);
+    error.write(false);
+    if (!rst_n.read()) {
+      history.clear();
+      dimensions.clear();
+      result = {};
+      return;
+    }
+    if (!start.read()) return;
+    try {
+      if (use_frame) {
+        const std::vector<std::size_t> shape = {frame.slots, frame.width, frame.heads};
+        for (auto extent : shape)
+          if (extent == 0 || extent > 15) throw std::invalid_argument("Invalid DNC extent");
+        const auto prior = dimensions == shape ? history : std::vector<double>(
+            frame.slots * frame.width + 3 * frame.slots + frame.slots * frame.slots + frame.heads * frame.slots, 0.0);
+        result = accelerator_addressing_frame(
+            frame.slots, frame.width, frame.heads, frame.readKeys, frame.readStrength,
+            frame.freeGate, frame.modes, frame.writeKey, frame.writeStrength,
+            frame.erase, frame.value, frame.gates, prior);
+        history.assign(result.begin() + frame.heads * frame.width, result.end());
+        dimensions = shape;
+        result.resize(frame.heads * frame.width);
+      } else {
+        result =
+            dnc_modeling_dnc_memory_addressing(n, m, keys, strength, memory, usage, allocation_gate, write_gate);
+      }
+    } catch (const std::exception&) {
+      error.write(true);
+      result = {};
+    }
+    ready.write(true);
   }
 
-  void add() {
-    out.write(A.read() + B.read());
+  SC_CTOR(dnc_modeling_dnc_memory_addressing_design) {
+    SC_METHOD(tick);
+    sensitive << clk.pos();
+    dont_initialize();
   }
 };

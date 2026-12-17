@@ -9,8 +9,8 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
+##              PU-DNC                                                           ##
+##              Numerical accelerator model                                      ##
 ##                                                                               ##
 ###################################################################################
 
@@ -42,177 +42,319 @@
 ##                                                                               ##
 ###################################################################################
 
+import math
+
 import numpy as np
 
-def accelerator_top(W_IN, K_IN, V_IN, D_IN, U_IN, B_IN, P_IN, Q_IN, X_IN):
-  # Constants
-  SIZE_R_IN, SIZE_Y_IN, SIZE_W_IN = P_IN.shape
 
-  SIZE_T_IN, _ = X_IN.shape
-
-  SIZE_L_IN = B_IN.shape
-
-  SIZE_N_IN = 3
-
-  # Output Signals
-  Y_OUT = np.zeros((SIZE_T_IN, SIZE_Y_IN))
-
-  # Body
-  for t in range(len(SIZE_T_IN)):
-    if (t == 1):
-      vector_h_int = zeros(SIZE_L_IN, 1)
-
-      matrix_m_int = np.zeros((SIZE_N_IN, SIZE_W_IN))
-      matrix_l_int = np.zeros((SIZE_N_IN, SIZE_N_IN))
-      vector_p_int = np.zeros(SIZE_N_IN)
-      vector_u_int = np.zeros(SIZE_N_IN)
-
-      vector_w_int = np.zeros(SIZE_N_IN)
-      matrix_w_int = np.zeros((SIZE_R_IN, SIZE_N_IN))
-    else:
-      # INTERFACE_VECTOR_STATE
-
-      # xi(t;s) = U(s;l)·h(t;l)
-      matrix_operation_int = accelerator_matrix_transpose(V_IN)
-
-      vector_xi_int = accelerator_interface_vector(matrix_operation_int, vector_h_int)
-
-
-
-      # INTERFACE_MATRIX_STATE
-
-      # rho(t;i;m) = U(i;m;l)·h(t;i;l)
-      tensor_operation_int = accelerator_tensor_transpose(D_IN)
-
-      matrix_rho_int = accelerator_interface_matrix(tensor_operation_int, vector_h_int)
-
-
-
-      # READ_HEADS_STATE
-
-      # READ_KEYS_STATE
-
-      # k(t;i;k) = k^(t;i;k)
-      k_read_int = matrix_rho_int[:, 6:SIZE_W_IN + 5]
-
-      # READ_STRENGTHS_STATE
-
-      # beta(t;i) = oneplus(beta^(t;i))
-      beta_read_int = matrix_rho_int[:, 5]
-
-      # FREE_GATES_STATE
-
-      # f(t;i) = sigmoid(f^(t;i))
-      f_read_int = matrix_rho_int[:, 4]
-
-      # READ_MODES_STATE
-
-      # pi(t;i;p) = softmax(pi^(t;i;p))
-      pi_read_int = matrix_rho_int[:, 1:3]
-
-
-
-      # WRITE_HEADS_STATE
-
-      # WRITE_KEY_STATE
-
-      # k(t;k) = k^(t;k)
-      k_write_int = vector_xi_int[2*SIZE_W_IN + 4:3*SIZE_W_IN + 3]
-
-      # WRITE_STRENGTH_STATE
-
-      # beta(t) = oneplus(beta^(t))
-      beta_write_int = vector_xi_int[2*SIZE_W_IN + 3]
-
-      # ERASE_VECTOR_STATE
-
-      # e(t;k) = sigmoid(e^(t;k))
-      e_write_int = vector_xi_int[SIZE_W_IN + 3:2*SIZE_W_IN + 2]
-
-      # WRITE_VECTOR_STATE
-
-      # v(t;k) = v^(t;k)
-      v_write_int = vector_xi_int[3:SIZE_W_IN + 2]
-
-      # ALLOCATION_GATE_STATE
-
-      # ga(t) = sigmoid(g^(t))
-      ga_write_int = vector_xi_int[2]
-
-      # WRITE_GATE_STATE
-
-      # gw(t) = sigmoid(gw^(t))
-      gw_write_int = vector_xi_int[1]
-
-
-
-      # MEMORY_STATE
-      # MEMORY_RETENTION_VECTOR
-      # psi(t;j) = multiplication(1 - f(t;i)·w(t-1;i;j))[i in 1 to R]
-      vector_psi_int = accelerator_memory_retention_vector(matrix_w_int, f_read_int)
-
-      # USAGE_VECTOR
-      # u(t;j) = (u(t-1;j) + w(t-1;j) - u(t-1;j) o w(t-1;j)) o psi(t;j)
-      vector_u_int = accelerator_usage_vector(vector_u_int, vector_w_int, vector_psi_int)
-
-      # ALLOCATION_WEIGHTING
-      # a(t)[phi(t)[j]] = (1 - u(t)[phi(t)[j]])·multiplication(u(t)[phi(t)[j]])[i in 1 to j-1]
-      vector_a_int = accelerator_allocation_weighting(vector_u_int)
-
-      # WRITE_CONTENT_WEIGHTING
-      # c(t;j) = C(M(t-1;j;k),k(t;k),beta(t))
-      vector_c_int = accelerator_write_content_weighting(k_write_int, beta_write_int, matrix_m_int)
-
-      # WRITE_WEIGHTING
-      # w(t;j) = gw(t)·(ga(t)·a(t;j) + (1 - ga(t))·c(t;j))
-      vector_w_int = accelerator_write_weighting(vector_a_int, vector_c_int, ga_write_int, gw_write_int)
-
-      # MEMORY_MATRIX
-      # M(t;j;k) = M(t-1;j;k) o (E - w(t;j)·transpose(e(t;k))) + w(t;j)·transpose(v(t;k))
-      matrix_m_int = accelerator_memory_matrix(matrix_m_int, vector_w_int, v_write_int, e_write_int)
-
-      # PRECEDENCE_WEIGHTING
-      # p(t;j) = (1 - summation(w(t;j))[i in 1 to N])·p(t-1;j) + w(t;j)
-      vector_p_int = accelerator_precedence_weighting(vector_w_int, vector_p_int)
-
-      # TEMPORAL_LINK_MATRIX
-      # L(t)[g;j] = (1 - w(t;j)[i] - w(t;j)[j])·L(t-1)[g;j] + w(t;j)[i]·p(t-1;j)[j]
-      matrix_l_int = accelerator_temporal_link_matrix(matrix_l_int, vector_w_int, vector_p_int)
-
-      # FORWARD_WEIGHTING
-      # f(t;i;j) = L(t;g;j)·w(t-1;i;j)
-      matrix_f_int = accelerator_forward_weighting(matrix_l_int, matrix_w_int)
-
-      # BACKWARD_WEIGHTING
-      # b(t;i;j) = transpose(L(t;g;j))·w(t-1;i;j)
-      matrix_b_int = accelerator_backward_weighting(matrix_l_int, matrix_w_int)
-
-      # READ_CONTENT_WEIGHTING
-      # c(t;i;j) = C(M(t-1;j;k),k(t;i;k),beta(t;i))
-      matrix_c_int = accelerator_read_content_weighting(k_read_int, beta_read_int, matrix_m_int)
-
-      # READ_WEIGHTING
-      # w(t;i,j) = pi(t;i)[1]·b(t;i;j) + pi(t;i)[2]·c(t;i,j) + pi(t;i)[3]·f(t;i;j)
-      matrix_w_int = accelerator_read_weighting(pi_read_int, matrix_b_int, matrix_c_int, matrix_f_int)
-
-      # READ_VECTORS
-      # r(t;i;k) = transpose(M(t;j;k))·w(t;i;j)
-      matrix_r_int = accelerator_read_vectors(matrix_m_int, matrix_w_int)
-
-
-
-      # CONTROLLER_BODY_STATE
-
-      # FNN Convolutional mode: h(t;l) = sigmoid(W(l;x)*x(t;x) + K(i;l;k)*r(t;i;k) + D(i;l;m)*rho(t;i;m) + V(l;s)*xi(t;s) + U(l;l)*h(t-1;l) + b(l))
-      # FNN Standard mode:      h(t;l) = sigmoid(W(l;x)·x(t;x) + K(i;l;k)·r(t;i;k) + D(i;l;m)·rho(t;i;m) + V(l;s)·xi(t;s) + U(l;l)·h(t-1;l) + b(l))
-
-      vector_h_int = accelerator_controller(W_IN, K_IN, V_IN, D_IN, U_IN, B_IN, matrix_r_int, vector_xi_int, matrix_rho_int, vector_h_int, X_IN[t, :])
-
-
-
-      # OUTPUT_VECTOR_STATE
-
-      # y(t;y) = P(i;y;k)·r(t;i;k) + Q(y;l)·h(t;l)
-      Y_OUT[t, :] = accelerator_output_vector(P_IN, matrix_r_int, Q_IN, vector_h_int)
-
-  return Y_OUT
+def accelerator_top(keys, memory, projection, direct, hidden):
+  """Read external memory and project controller output.
+  keys[h, n], memory[m, n], projection[p, h, n], direct[p, d], hidden[d] -> result[p]."""
+  keys = np.asarray(keys, dtype=float)
+  if keys.ndim != 2 or not keys.size:
+    raise ValueError("Invalid rank or empty keys")
+  h = keys.shape[0]
+  n = keys.shape[1]
+  memory = np.asarray(memory, dtype=float)
+  if memory.ndim != 2 or not memory.size:
+    raise ValueError("Invalid rank or empty memory")
+  m = memory.shape[0]
+  if memory.shape != (m, n):
+    raise ValueError("Incompatible memory dimensions")
+  projection = np.asarray(projection, dtype=float)
+  if projection.ndim != 3 or not projection.size:
+    raise ValueError("Invalid rank or empty projection")
+  p = projection.shape[0]
+  if projection.shape != (p, h, n):
+    raise ValueError("Incompatible projection dimensions")
+  direct = np.asarray(direct, dtype=float)
+  if direct.ndim != 2 or not direct.size:
+    raise ValueError("Invalid rank or empty direct")
+  d = direct.shape[1]
+  if direct.shape != (p, d):
+    raise ValueError("Incompatible direct dimensions")
+  hidden = np.asarray(hidden, dtype=float)
+  if hidden.ndim == 2 and 1 in hidden.shape:
+    hidden = hidden.reshape(-1)
+  if hidden.ndim != 1 or not hidden.size:
+    raise ValueError("Invalid rank or empty hidden")
+  if hidden.shape != (d,):
+    raise ValueError("Incompatible hidden dimensions")
+  reads = np.zeros((h, n))
+  scores = np.zeros((m,))
+  result = np.zeros((p,))
+  for i in range(h):
+    for j in range(m):
+      dot = 0.0
+      for k in range(n):
+        dot += keys[i, k] * memory[j, k]
+      scores[j] = dot / math.sqrt(float(n))
+    peak = scores[0]
+    for j in range(m):
+      if scores[j] > peak:
+        peak = scores[j]
+    total = 0.0
+    for j in range(m):
+      scores[j] = math.exp(scores[j] - peak)
+      total += scores[j]
+    for j in range(m):
+      for k in range(n):
+        reads[i, k] += scores[j] / total * memory[j, k]
+  for i in range(p):
+    for j in range(h):
+      for k in range(n):
+        result[i] += projection[i, j, k] * reads[j, k]
+    for j in range(d):
+      result[i] += direct[i, j] * hidden[j]
+  return result
+
+# PU-DNC frame. Use flat row-major arrays and positive 4-bit dimensions.
+# Inputs follow W, K, U, V, D, B, X, P, Q. Return Y followed by the next state.
+# State order: hidden, memory, usage, write weights, precedence, links, read weights.
+# Supply zeros after reset or a dimension change. Otherwise feed back the previous state.
+# weights[inputs * neurons], keys[heads * neurons * width], recurrent[neurons * neurons],
+# projection[neurons * (3 * width + 3)], decoder[heads * neurons * (width + 5)],
+# bias[neurons], data[inputs], readout[heads * outputs * width], direct[outputs * neurons],
+# previous[neurons + slots * width + slots + slots + slots + slots * slots + heads * slots] ->
+# result[outputs + neurons + slots * width + slots + slots + slots + slots * slots + heads *
+# slots].
+def accelerator_top_frame(inputs, outputs, slots, width, neurons, heads, weights, keys, recurrent,
+    projection, decoder, bias, data, readout, direct, previous):
+  weights = np.asarray(weights, dtype=float).reshape(-1)
+  keys = np.asarray(keys, dtype=float).reshape(-1)
+  recurrent = np.asarray(recurrent, dtype=float).reshape(-1)
+  projection = np.asarray(projection, dtype=float).reshape(-1)
+  decoder = np.asarray(decoder, dtype=float).reshape(-1)
+  bias = np.asarray(bias, dtype=float).reshape(-1)
+  data = np.asarray(data, dtype=float).reshape(-1)
+  readout = np.asarray(readout, dtype=float).reshape(-1)
+  direct = np.asarray(direct, dtype=float).reshape(-1)
+  previous = np.asarray(previous, dtype=float).reshape(-1)
+  if (inputs > 15 or inputs <= 0 or not isinstance(inputs, (int, np.integer)) or outputs > 15 or
+      outputs <= 0 or not isinstance(outputs, (int, np.integer)) or slots > 15 or slots <= 0 or
+      not isinstance(slots, (int, np.integer)) or width > 15 or width <= 0 or
+      not isinstance(width, (int, np.integer)) or neurons > 15 or neurons <= 0 or
+      not isinstance(neurons, (int, np.integer)) or heads > 15 or heads <= 0 or
+      not isinstance(heads, (int, np.integer)) or weights.size != inputs * neurons or
+      keys.size != heads * neurons * width or recurrent.size != neurons * neurons or
+      projection.size != neurons * (3 * width + 3) or decoder.size != heads * neurons * (width + 5) or
+      bias.size != neurons or data.size != inputs or readout.size != heads * outputs * width or
+      direct.size != outputs * neurons or
+      previous.size != neurons + slots * width + slots + slots + slots + slots * slots + heads * slots):
+    raise ValueError("Invalid frame dimensions")
+  scores = np.zeros(slots)
+  out_reads = np.zeros(heads * width)
+  read_keys = np.zeros(heads * width)
+  read_strength = np.zeros(heads)
+  free_gate = np.zeros(heads)
+  modes = np.zeros(heads * 3)
+  write_key = np.zeros(width)
+  write_strength = np.zeros(1)
+  erase = np.zeros(width)
+  value = np.zeros(width)
+  gates = np.zeros(2)
+  xi = np.zeros(3 * width + 3)
+  rho = np.zeros(heads * (width + 5))
+  memory = np.zeros(slots * width)
+  usage = np.zeros(slots)
+  writes = np.zeros(slots)
+  precedence = np.zeros(slots)
+  links = np.zeros(slots * slots)
+  reads = np.zeros(heads * slots)
+  next_read = np.zeros(slots)
+  hidden = np.zeros(neurons)
+  result = np.zeros(outputs + neurons + slots * width + slots + slots + slots + slots * slots + heads * slots)
+  # Decode the previous hidden vector before modifying any recurrent state.
+  for s in range(3 * width + 3):
+    xi_sum = 0.0
+    for l in range(neurons):
+      xi_sum = xi_sum + projection[l * (3 * width + 3) + s] * previous[l]
+    xi[s] = xi_sum
+  for i in range(heads):
+    for t in range(width + 5):
+      rho_sum = 0.0
+      for l in range(neurons):
+        rho_sum = rho_sum + decoder[(i * neurons + l) * (width + 5) + t] * previous[l]
+      rho[i * (width + 5) + t] = rho_sum
+    mode_peak = rho[i * (width + 5)]
+    for t in range(3):
+      if mode_peak < rho[i * (width + 5) + t]:
+        mode_peak = rho[i * (width + 5) + t]
+    mode_sum = 0.0
+    for t in range(3):
+      modes[i * 3 + t] = math.exp(rho[i * (width + 5) + t] - mode_peak)
+      mode_sum = mode_sum + modes[i * 3 + t]
+    for t in range(3):
+      modes[i * 3 + t] = modes[i * 3 + t] / mode_sum
+    free_input = rho[i * (width + 5) + 3]
+    free_decay = math.exp(-abs(free_input))
+    free_gate[i] = 1.0 / (1.0 + free_decay)
+    if free_input < 0.0:
+      free_gate[i] = free_decay / (1.0 + free_decay)
+    raw_read = rho[i * (width + 5) + 4]
+    read_strength[i] = 1.0 + math.log(1.0 + math.exp(-abs(raw_read)))
+    if raw_read > 0.0:
+      read_strength[i] = read_strength[i] + raw_read
+    for k in range(width):
+      read_keys[i * width + k] = rho[i * (width + 5) + k + 5]
+  for t in range(2):
+    gate_input = xi[t]
+    decay = math.exp(-abs(gate_input))
+    gates[t] = 1.0 / (1.0 + decay)
+    if gate_input < 0.0:
+      gates[t] = decay / (1.0 + decay)
+  raw_strength = xi[2 * width + 2]
+  write_strength[0] = 1.0 + math.log(1.0 + math.exp(-abs(raw_strength)))
+  if raw_strength > 0.0:
+    write_strength[0] = write_strength[0] + raw_strength
+  for k in range(width):
+    value[k] = xi[2 + k]
+    write_key[k] = xi[2 * width + 3 + k]
+    erase_input = xi[width + 2 + k]
+    erase_decay = math.exp(-abs(erase_input))
+    erase[k] = 1.0 / (1.0 + erase_decay)
+    if erase_input < 0.0:
+      erase[k] = erase_decay / (1.0 + erase_decay)
+  for j in range(slots * width):
+    memory[j] = previous[neurons + j]
+  for j in range(slots):
+    usage[j] = previous[neurons + slots * width + j]
+  for j in range(slots):
+    writes[j] = previous[neurons + slots * width + slots + j]
+  for j in range(slots):
+    precedence[j] = previous[neurons + slots * width + slots + slots + j]
+  for j in range(slots * slots):
+    links[j] = previous[neurons + slots * width + slots + slots + slots + j]
+  for j in range(heads * slots):
+    reads[j] = previous[neurons + slots * width + slots + slots + slots + slots * slots + j]
+  # Retention uses the old reads and write weights. Preserve order on equal usages.
+  for j in range(slots):
+    retention = 1.0
+    for i in range(heads):
+      retention = retention * (1.0 - free_gate[i] * reads[i * slots + j])
+    usage[j] = (usage[j] + writes[j] - usage[j] * writes[j]) * retention
+  # Normalize cosine scores with a zero score for a zero-norm key or row.
+  for j in range(slots):
+    dot = 0.0
+    key_norm = 0.0
+    row_norm = 0.0
+    for k in range(width):
+      key_value = write_key[k]
+      cell_value = memory[j * width + k]
+      dot = dot + key_value * cell_value
+      key_norm = key_norm + key_value * key_value
+      row_norm = row_norm + cell_value * cell_value
+    norm = math.sqrt(key_norm * row_norm)
+    scores[j] = 0.0
+    if norm > 0.0:
+      scores[j] = write_strength[0] * (dot / norm)
+  peak = scores[0]
+  for j in range(slots):
+    if scores[j] > peak:
+      peak = scores[j]
+  total = 0.0
+  for j in range(slots):
+    scores[j] = math.exp(scores[j] - peak)
+    total = total + scores[j]
+  write_total = 0.0
+  for j in range(slots):
+    prefix = 1.0
+    for g in range(slots):
+      if usage[g] < usage[j] or (usage[g] == usage[j] and g < j):
+        prefix = prefix * usage[g]
+    allocation = (1.0 - usage[j]) * prefix
+    writes[j] = gates[0] * (gates[1] * allocation + (1.0 - gates[1]) * (scores[j] / total))
+    write_total = write_total + writes[j]
+    for k in range(width):
+      memory[j * width + k] = memory[j * width + k] * (1.0 - writes[j] * erase[k]) + writes[j] * value[k]
+  # Advance temporal links before committing the new precedence vector.
+  for j in range(slots):
+    for g in range(slots):
+      if j == g:
+        links[j * slots + g] = 0.0
+      if j != g:
+        links[j * slots + g] = (1.0 - writes[j] - writes[g]) * links[j * slots + g] + writes[j] * precedence[g]
+  for j in range(slots):
+    precedence[j] = (1.0 - write_total) * precedence[j] + writes[j]
+  # Traverse both link directions with the old head weights.
+  for i in range(heads):
+    for j in range(slots):
+      read_dot = 0.0
+      read_key_norm = 0.0
+      read_row_norm = 0.0
+      for k in range(width):
+        read_key_value = read_keys[i * width + k]
+        read_cell_value = memory[j * width + k]
+        read_dot = read_dot + read_key_value * read_cell_value
+        read_key_norm = read_key_norm + read_key_value * read_key_value
+        read_row_norm = read_row_norm + read_cell_value * read_cell_value
+      read_norm = math.sqrt(read_key_norm * read_row_norm)
+      scores[j] = 0.0
+      if read_norm > 0.0:
+        scores[j] = read_strength[i] * (read_dot / read_norm)
+    read_peak = scores[0]
+    for j in range(slots):
+      if scores[j] > read_peak:
+        read_peak = scores[j]
+    read_total = 0.0
+    for j in range(slots):
+      scores[j] = math.exp(scores[j] - read_peak)
+      read_total = read_total + scores[j]
+    for j in range(slots):
+      forward = 0.0
+      backward = 0.0
+      for g in range(slots):
+        forward = forward + links[j * slots + g] * reads[i * slots + g]
+        backward = backward + links[g * slots + j] * reads[i * slots + g]
+      next_read[j] = modes[i * 3] * backward + modes[i * 3 + 1] * (scores[j] / read_total) + modes[i * 3 + 2] * forward
+    for j in range(slots):
+      reads[i * slots + j] = next_read[j]
+    for k in range(width):
+      read_sum = 0.0
+      for j in range(slots):
+        read_sum = read_sum + next_read[j] * memory[j * width + k]
+      out_reads[i * width + k] = read_sum
+  # Evaluate W, K, D, V and U in the same order as the controller.
+  for l in range(neurons):
+    activation = bias[l]
+    for x in range(inputs):
+      activation = activation + weights[x * neurons + l] * data[x]
+    for i in range(heads):
+      for k in range(width):
+        activation = activation + keys[(i * neurons + l) * width + k] * out_reads[i * width + k]
+    for i in range(heads):
+      for t in range(width + 5):
+        activation = activation + decoder[(i * neurons + l) * (width + 5) + t] * rho[i * (width + 5) + t]
+    for s in range(3 * width + 3):
+      activation = activation + projection[l * (3 * width + 3) + s] * xi[s]
+    for t in range(neurons):
+      activation = activation + recurrent[l * neurons + t] * previous[t]
+    hidden_input = activation
+    hidden_decay = math.exp(-abs(hidden_input))
+    hidden[l] = 1.0 / (1.0 + hidden_decay)
+    if hidden_input < 0.0:
+      hidden[l] = hidden_decay / (1.0 + hidden_decay)
+  for y in range(outputs):
+    projected = 0.0
+    for i in range(heads):
+      for k in range(width):
+        projected = projected + readout[(i * outputs + y) * width + k] * out_reads[i * width + k]
+    for l in range(neurons):
+      projected = projected + direct[y * neurons + l] * hidden[l]
+    result[y] = projected
+  # Append the complete next state so independent instances never share storage.
+  for j in range(neurons):
+    result[outputs + j] = hidden[j]
+  for j in range(slots * width):
+    result[outputs + neurons + j] = memory[j]
+  for j in range(slots):
+    result[outputs + neurons + slots * width + j] = usage[j]
+  for j in range(slots):
+    result[outputs + neurons + slots * width + slots + j] = writes[j]
+  for j in range(slots):
+    result[outputs + neurons + slots * width + slots + slots + j] = precedence[j]
+  for j in range(slots * slots):
+    result[outputs + neurons + slots * width + slots + slots + slots + j] = links[j]
+  for j in range(heads * slots):
+    result[outputs + neurons + slots * width + slots + slots + slots + slots * slots + j] = reads[j]
+  return result

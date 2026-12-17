@@ -9,8 +9,8 @@
 --                  |_|                                                          --
 --                                                                               --
 --                                                                               --
---              Peripheral-NTM for MPSoC                                         --
---              Neural Turing Machine for MPSoC                                  --
+--              PU-DNC                                                           --
+--              Numerical accelerator model                                      --
 --                                                                               --
 -----------------------------------------------------------------------------------
 
@@ -42,37 +42,24 @@
 --                                                                               --
 -----------------------------------------------------------------------------------
 
-with Ada.Text_IO;
-use Ada.Text_IO;
-
 package accelerator_addressing is
+  -- Flat row-major storage, indexed from zero.
+  type Vector is array (Natural range <>) of Long_Float;
 
-  procedure accelerator_scalar_adder (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
+  -- Combine content addressing with usage-based write allocation.
+  -- keys[n], strength, memory[m,n], usage[m], allocation_gate, write_gate -> result[m].
+  function Evaluate (n: Natural; m: Natural; keys: Vector; strength: Long_Float; memory: Vector; usage: Vector; allocation_gate: Long_Float; write_gate: Long_Float) return Vector;
 
-  procedure accelerator_scalar_substractor (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
-
-  procedure accelerator_scalar_multiplier (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
-
-  procedure accelerator_scalar_divider (
-    data_a_in : in float;
-    data_b_in : in float;
-    
-    data_out : out float
-  );
-
+  -- PU-DNC frame. Use flat row-major arrays and positive 4-bit dimensions.
+  -- Gates are write then allocation. Modes are backward, content, forward.
+  -- Return the head read vectors followed by the next state.
+  -- State order: memory, usage, write weights, precedence, links, read weights.
+  -- Supply zeros after reset or a dimension change. Otherwise feed back the previous state.
+  -- read_keys[heads * width], read_strength[heads], free_gate[heads], modes[heads * 3],
+  -- write_key[width], write_strength[1], erase[width], value[width], gates[2], previous[slots *
+  -- width + slots + slots + slots + slots * slots + heads * slots] -> result[heads * width +
+  -- slots * width + slots + slots + slots + slots * slots + heads * slots].
+  function Evaluate_Frame(slots : Natural; width : Natural; heads : Natural; read_keys : Vector;
+      read_strength : Vector; free_gate : Vector; modes : Vector; write_key : Vector;
+      write_strength : Vector; erase : Vector; value : Vector; gates : Vector; previous : Vector) return Vector;
 end accelerator_addressing;

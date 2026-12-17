@@ -9,8 +9,8 @@
 //                  |_|                                                          //
 //                                                                               //
 //                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
+//              PU-DNC                                                           //
+//              Numerical accelerator model                                      //
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -42,16 +42,30 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <stdio.h>
-#include <stdlib.h>
+#pragma once
 
-#define SIZE_IN 3
+#include <stdbool.h>
+#include <stddef.h>
 
-#define SIZE_I_IN 3
-#define SIZE_J_IN 3
-#define SIZE_K_IN 3
+// Row-major arrays. Provide disjoint output storage. False indicates an invalid input.
 
-double accelerator_top_adder(double, double);
-double accelerator_top_subtractor(double, double);
-double accelerator_top_multiplier(double, double);
-double accelerator_top_divider(double, double);
+// Read external memory and project controller output.
+// keys[h,n], memory[m,n], projection[p,h,n], direct[p,d], hidden[d] -> result[p].
+bool dnc_modeling_dnc_top_top(size_t h, size_t n, size_t m, size_t p, size_t d, const double *keys,
+                             const double *memory, const double *projection, const double *direct,
+                             const double *hidden, double *result);
+
+// PU-DNC frame. Use flat row-major arrays and positive 4-bit dimensions.
+// Inputs follow W, K, U, V, D, B, X, P, Q. Return Y followed by the next state.
+// State order: hidden, memory, usage, write weights, precedence, links, read weights.
+// Supply zeros after reset or a dimension change. Otherwise feed back the previous state.
+// weights[inputs * neurons], keys[heads * neurons * width], recurrent[neurons * neurons],
+// projection[neurons * (3 * width + 3)], decoder[heads * neurons * (width + 5)],
+// bias[neurons], data[inputs], readout[heads * outputs * width], direct[outputs * neurons],
+// previous[neurons + slots * width + slots + slots + slots + slots * slots + heads * slots] ->
+// result[outputs + neurons + slots * width + slots + slots + slots + slots * slots + heads *
+// slots].
+bool accelerator_top_frame(size_t inputs, size_t outputs, size_t slots, size_t width,
+    size_t neurons, size_t heads, const double *weights, const double *keys,
+    const double *recurrent, const double *projection, const double *decoder, const double *bias,
+    const double *data, const double *readout, const double *direct, const double *previous, double *result);
