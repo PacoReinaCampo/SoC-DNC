@@ -1,0 +1,12 @@
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/memory/accelerator_addressing.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_top.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_interface_matrix.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_interface_vector.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_output_vector.vhd
+../../../../../../../../../verification/tasks/vhdl/library/dnc_accelerator_vectors.vhd
+../../../../../../../../../verification/tasks/vhdl/application/intelligence/dnc_accelerator_intelligence_design.vhd
+../../../../../../../../../verification/tasks/vhdl/library/intelligence/dnc_accelerator_intelligence_tasks_testbench.vhd

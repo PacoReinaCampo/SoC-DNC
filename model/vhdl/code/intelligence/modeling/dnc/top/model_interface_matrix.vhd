@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,15 +42,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.model_arithmetic_pkg.all;
-use work.model_math_pkg.all;
-
-use work.model_dnc_core_pkg.all;
+use work.model_arithmetic_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_interface_matrix is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -97,44 +95,45 @@ end entity;
 architecture model_interface_matrix_architecture of model_interface_matrix is
 
   ------------------------------------------------------------------------------
+  -- Functionality
+  ------------------------------------------------------------------------------
+
+  -- rho[i,m] = sum over l of U[i,m,l]*h[i,l].
+  -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
+
+  ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  type controller_fsm is (
+    STARTER_STATE,
+    INPUT_STATE,
+    INTERFACE_START_STATE,
+    INTERFACE_SUM_STATE,
+    INTERFACE_STORE_STATE
+    );
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- MATRIX PRODUCT
-  -- CONTROL
-  signal start_tensor_matrix_product : std_logic;
-  signal ready_tensor_matrix_product : std_logic;
+  signal state : controller_fsm;
+  signal len_m : natural range 0 to MAX_DIM;
+  signal len_r : natural range 0 to MAX_DIM;
+  signal len_l : natural range 0 to MAX_DIM;
+  signal idx_i : natural range 0 to MAX_DIM;
+  signal idx_l : natural range 0 to MAX_DIM;
+  signal idx_m : natural range 0 to MAX_DIM;
+  signal count_u : natural range 0 to MAX_DIM*MAX_DIM*MAX_DIM;
+  signal pos_u_1 : natural range 0 to MAX_DIM;
+  signal pos_u_2 : natural range 0 to MAX_DIM;
+  signal count_h : natural range 0 to MAX_DIM*MAX_DIM;
+  signal pos_h_1 : natural range 0 to MAX_DIM;
 
-  signal data_a_in_i_enable_tensor_matrix_product : std_logic;
-  signal data_a_in_j_enable_tensor_matrix_product : std_logic;
-  signal data_a_in_k_enable_tensor_matrix_product : std_logic;
-  signal data_b_in_i_enable_tensor_matrix_product : std_logic;
-  signal data_b_in_j_enable_tensor_matrix_product : std_logic;
-
-  signal data_i_enable_tensor_matrix_product : std_logic;
-  signal data_j_enable_tensor_matrix_product : std_logic;
-  signal data_k_enable_tensor_matrix_product : std_logic;
-
-  signal data_out_i_enable_tensor_matrix_product : std_logic;
-  signal data_out_j_enable_tensor_matrix_product : std_logic;
-
-  -- DATA
-  signal size_a_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_k_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_i_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_j_in_tensor_matrix_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_tensor_matrix_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_tensor_matrix_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  signal acc_interface : dnc_word;
+  signal u_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM*MAX_DIM-1);
+  signal h_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
 
 begin
 
@@ -142,79 +141,146 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  -- rho(t;i;m) = U(i;m;l)·h(t;i;l)
+  ctrl_fsm : process(CLK, RST)
+  begin
+    if (RST = '0') then
+      state <= STARTER_STATE;
+      READY <= '0';
+      U_OUT_I_ENABLE <= '0';
+      U_OUT_M_ENABLE <= '0';
+      U_OUT_L_ENABLE <= '0';
+      H_OUT_I_ENABLE <= '0';
+      H_OUT_L_ENABLE <= '0';
+      RHO_OUT_I_ENABLE <= '0';
+      RHO_OUT_M_ENABLE <= '0';
+      RHO_OUT <= ZERO_DATA;
+      idx_i <= 0;
+      idx_l <= 0;
+      idx_m <= 0;
+      len_m <= 0;
+      len_r <= 0;
+      len_l <= 0;
+      count_u <= 0;
+      pos_u_1 <= 0;
+      pos_u_2 <= 0;
+      count_h <= 0;
+      pos_h_1 <= 0;
+    elsif rising_edge(CLK) then
+      READY <= '0';
+      U_OUT_I_ENABLE <= '0';
+      U_OUT_M_ENABLE <= '0';
+      U_OUT_L_ENABLE <= '0';
+      H_OUT_I_ENABLE <= '0';
+      H_OUT_L_ENABLE <= '0';
+      RHO_OUT_I_ENABLE <= '0';
+      RHO_OUT_M_ENABLE <= '0';
+      case state is
 
-  -- ASSIGNATIONS
-  -- CONTROL
-  start_tensor_matrix_product <= START;
+        when STARTER_STATE =>
+          if (START = '1') then
+            len_m <= to_integer(unsigned(SIZE_M_IN));
+            len_r <= to_integer(unsigned(SIZE_R_IN));
+            len_l <= to_integer(unsigned(SIZE_L_IN));
+            idx_i <= 0;
+            idx_l <= 0;
+            idx_m <= 0;
+            if (to_integer(unsigned(SIZE_M_IN)) = 0 or to_integer(unsigned(SIZE_R_IN)) = 0 or to_integer(unsigned(SIZE_L_IN)) = 0) then
+              READY <= '1';
+            else
+              count_u <= 0;
+              pos_u_1 <= 0;
+              pos_u_2 <= 0;
+              U_OUT_I_ENABLE <= '1';
+              U_OUT_M_ENABLE <= '1';
+              U_OUT_L_ENABLE <= '1';
+              count_h <= 0;
+              pos_h_1 <= 0;
+              H_OUT_I_ENABLE <= '1';
+              H_OUT_L_ENABLE <= '1';
+              state <= INPUT_STATE;
+            end if;
+          end if;
 
-  READY <= ready_tensor_matrix_product;
+        when INPUT_STATE =>
+          if (count_u < len_r*len_m*len_l and U_IN_L_ENABLE = '1' and (U_IN_I_ENABLE = '1' or pos_u_1 /= 0 or pos_u_2 /= 0) and (U_IN_M_ENABLE = '1' or pos_u_2 /= 0)) then
+            u_buf(count_u) <= U_IN;
+            count_u <= count_u + 1;
+            if (count_u + 1 < len_r*len_m*len_l) then
+              if (pos_u_1 + 1 = len_m and pos_u_2 + 1 = len_l) then
+                U_OUT_I_ENABLE <= '1';
+              end if;
+              if (pos_u_2 + 1 = len_l) then
+                U_OUT_M_ENABLE <= '1';
+              end if;
+              U_OUT_L_ENABLE <= '1';
+            end if;
+            if (pos_u_2 + 1 = len_l) then
+              pos_u_2 <= 0;
+              if (pos_u_1 + 1 = len_m) then
+                pos_u_1 <= 0;
+              else
+                pos_u_1 <= pos_u_1 + 1;
+              end if;
+            else
+              pos_u_2 <= pos_u_2 + 1;
+            end if;
+          end if;
+          if (count_h < len_r*len_l and H_IN_L_ENABLE = '1' and (H_IN_I_ENABLE = '1' or pos_h_1 /= 0)) then
+            h_buf(count_h) <= H_IN;
+            count_h <= count_h + 1;
+            if (count_h + 1 < len_r*len_l) then
+              if (pos_h_1 + 1 = len_l) then
+                H_OUT_I_ENABLE <= '1';
+              end if;
+              H_OUT_L_ENABLE <= '1';
+            end if;
+            if (pos_h_1 + 1 = len_l) then
+              pos_h_1 <= 0;
+            else
+              pos_h_1 <= pos_h_1 + 1;
+            end if;
+          end if;
+          if (count_u = len_r*len_m*len_l and count_h = len_r*len_l) then
+            state <= INTERFACE_START_STATE;
+          end if;
 
-  data_a_in_i_enable_tensor_matrix_product <= U_IN_I_ENABLE;
-  data_a_in_j_enable_tensor_matrix_product <= U_IN_M_ENABLE;
-  data_a_in_k_enable_tensor_matrix_product <= U_IN_L_ENABLE;
+        when INTERFACE_START_STATE =>
+          acc_interface <= ZERO_DATA;
+          state <= INTERFACE_SUM_STATE;
 
-  data_b_in_i_enable_tensor_matrix_product <= H_IN_I_ENABLE;
-  data_b_in_j_enable_tensor_matrix_product <= H_IN_L_ENABLE;
+        when INTERFACE_SUM_STATE =>
+          acc_interface <= fp_add(acc_interface, fp_mul(u_buf(((idx_i*len_m + idx_m)*len_l + idx_l)), h_buf((idx_i*len_l + idx_l))));
+          if (idx_l + 1 = len_l) then
+            idx_l <= 0;
+            state <= INTERFACE_STORE_STATE;
+          else
+            idx_l <= idx_l + 1;
+          end if;
 
-  U_OUT_I_ENABLE <= data_i_enable_tensor_matrix_product;
-  U_OUT_M_ENABLE <= data_j_enable_tensor_matrix_product;
-  U_OUT_L_ENABLE <= data_k_enable_tensor_matrix_product;
+        when INTERFACE_STORE_STATE =>
+          RHO_OUT <= acc_interface;
+          if (idx_m = 0) then
+            RHO_OUT_I_ENABLE <= '1';
+          end if;
+          RHO_OUT_M_ENABLE <= '1';
+          if (idx_m + 1 = len_m) then
+            idx_m <= 0;
+            if (idx_i + 1 = len_r) then
+              idx_i <= 0;
+              state <= STARTER_STATE;
+              READY <= '1';
+            else
+              idx_i <= idx_i + 1;
+              state <= INTERFACE_START_STATE;
+            end if;
+          else
+            idx_m <= idx_m + 1;
+            state <= INTERFACE_START_STATE;
+          end if;
 
-  H_OUT_I_ENABLE <= data_i_enable_tensor_matrix_product;
-  H_OUT_L_ENABLE <= data_j_enable_tensor_matrix_product;
-
-  RHO_OUT_I_ENABLE <= data_out_i_enable_tensor_matrix_product;
-  RHO_OUT_M_ENABLE <= data_out_j_enable_tensor_matrix_product;
-
-  -- DATA
-  size_a_i_in_tensor_matrix_product <= SIZE_R_IN;
-  size_a_j_in_tensor_matrix_product <= SIZE_M_IN;
-  size_a_k_in_tensor_matrix_product <= SIZE_L_IN;
-  size_b_i_in_tensor_matrix_product <= SIZE_I_IN;
-  size_b_j_in_tensor_matrix_product <= SIZE_L_IN;
-  data_a_in_tensor_matrix_product   <= U_IN;
-  data_b_in_tensor_matrix_product   <= H_IN;
-
-  RHO_OUT <= data_out_tensor_matrix_product;
-
-  -- MATRIX VECTOR PRODUCT
-  tensor_matrix_product : model_tensor_matrix_product
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_tensor_matrix_product,
-      READY => ready_tensor_matrix_product,
-
-      DATA_A_IN_I_ENABLE => data_a_in_i_enable_tensor_matrix_product,
-      DATA_A_IN_J_ENABLE => data_a_in_j_enable_tensor_matrix_product,
-      DATA_A_IN_J_ENABLE => data_a_in_k_enable_tensor_matrix_product,
-      DATA_B_IN_I_ENABLE => data_b_in_i_enable_tensor_matrix_product,
-      DATA_B_IN_J_ENABLE => data_b_in_j_enable_tensor_matrix_product,
-
-      DATA_I_ENABLE => data_i_enable_tensor_matrix_product,
-      DATA_J_ENABLE => data_j_enable_tensor_matrix_product,
-      DATA_K_ENABLE => data_k_enable_tensor_matrix_product,
-
-      DATA_OUT_I_ENABLE => data_out_i_enable_tensor_matrix_product,
-      DATA_OUT_J_ENABLE => data_out_j_enable_tensor_matrix_product,
-
-      -- DATA
-      SIZE_A_I_IN => size_a_i_in_tensor_matrix_product,
-      SIZE_A_J_IN => size_a_j_in_tensor_matrix_product,
-      SIZE_A_K_IN => size_a_k_in_tensor_matrix_product,
-      SIZE_B_I_IN => size_b_i_in_tensor_matrix_product,
-      SIZE_B_J_IN => size_b_j_in_tensor_matrix_product,
-      DATA_A_IN   => data_a_in_tensor_matrix_product,
-      DATA_B_IN   => data_b_in_tensor_matrix_product,
-      DATA_OUT    => data_out_tensor_matrix_product
-      );
+        when others => state <= STARTER_STATE;
+      end case;
+    end if;
+  end process;
 
 end architecture;

@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              Peripheral-DNC for MPSoC                                      //
+//              Differentiable Neural Computer for MPSoC                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2020-2021 by the author(s)
@@ -39,258 +39,252 @@
 
 module model_read_weighting #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 64
+  parameter CONTROL_SIZE = 4
 ) (
   // GLOBAL
-  input CLK,
-  input RST,
+  input  wire  CLK,
+  input  wire  RST,
 
   // CONTROL
-  input      START,
-  output reg READY,
-
-  input PI_IN_I_ENABLE,  // for i in 0 to R-1
-  input PI_IN_P_ENABLE,  // for p in 0 to 2
-
-  output reg PI_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg PI_OUT_P_ENABLE,  // for p in 0 to 2
-
-  input B_IN_I_ENABLE,  // for i in 0 to R-1
-  input B_IN_J_ENABLE,  // for j in 0 to N-1
-
-  output reg B_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg B_OUT_J_ENABLE,  // for j in 0 to N-1
-
-  input C_IN_I_ENABLE,  // for i in 0 to R-1
-  input C_IN_J_ENABLE,  // for j in 0 to N-1
-
-  output reg C_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg C_OUT_J_ENABLE,  // for j in 0 to N-1
-
-  input F_IN_I_ENABLE,  // for i in 0 to R-1
-  input F_IN_J_ENABLE,  // for j in 0 to N-1
-
-  output reg F_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg F_OUT_J_ENABLE,  // for j in 0 to N-1
-
-  output reg W_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg W_OUT_J_ENABLE,  // for j in 0 to N-1
+  input  wire  START,
+  output logic READY,
+  input  wire  PI_IN_I_ENABLE,
+  input  wire  PI_IN_P_ENABLE,
+  output logic PI_OUT_I_ENABLE,
+  output logic PI_OUT_P_ENABLE,
+  input  wire  B_IN_I_ENABLE,
+  input  wire  B_IN_J_ENABLE,
+  output logic B_OUT_I_ENABLE,
+  output logic B_OUT_J_ENABLE,
+  input  wire  C_IN_I_ENABLE,
+  input  wire  C_IN_J_ENABLE,
+  output logic C_OUT_I_ENABLE,
+  output logic C_OUT_J_ENABLE,
+  input  wire  F_IN_I_ENABLE,
+  input  wire  F_IN_J_ENABLE,
+  output logic F_OUT_I_ENABLE,
+  output logic F_OUT_J_ENABLE,
+  output logic W_OUT_I_ENABLE,
+  output logic W_OUT_J_ENABLE,
 
   // DATA
-  input [DATA_SIZE-1:0] SIZE_R_IN,
-  input [DATA_SIZE-1:0] SIZE_N_IN,
-
-  input [DATA_SIZE-1:0] PI_IN,
-
-  input [DATA_SIZE-1:0] B_IN,
-  input [DATA_SIZE-1:0] C_IN,
-  input [DATA_SIZE-1:0] F_IN,
-
-  output reg [DATA_SIZE-1:0] W_OUT
+  input  wire  [CONTROL_SIZE-1:0] SIZE_R_IN,
+  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
+  input  wire  [DATA_SIZE-1:0] PI_IN,
+  input  wire  [DATA_SIZE-1:0] B_IN,
+  input  wire  [DATA_SIZE-1:0] C_IN,
+  input  wire  [DATA_SIZE-1:0] F_IN,
+  output logic [DATA_SIZE-1:0] W_OUT
 );
+
+  import model_arithmetic_verilog_pkg::*;
+  import model_dnc_core_verilog_pkg::*;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functionality
+  //////////////////////////////////////////////////////////////////////////////
+
+  // Read modes select backward, content and forward weights, respectively.
+  // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [2:0] STARTER_STATE = 0;
-  parameter [2:0] VECTOR_FIRST_MULTIPLIER_STATE = 1;
-  parameter [2:0] VECTOR_FIRST_ADDER_STATE = 2;
-  parameter [2:0] VECTOR_SECOND_MULTIPLIER_STATE = 3;
-  parameter [2:0] VECTOR_SECOND_ADDER_STATE = 4;
-  parameter [2:0] VECTOR_THIRD_MULTIPLIER_STATE = 5;
-  parameter [2:0] VECTOR_THIRD_ADDER_STATE = 6;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
-  parameter ZERO_CONTROL = 0;
-  parameter ONE_CONTROL = 1;
-  parameter TWO_CONTROL = 2;
-  parameter THREE_CONTROL = 3;
-
-  parameter ZERO_DATA = 0;
-  parameter ONE_DATA = 1;
-  parameter TWO_DATA = 2;
-  parameter THREE_DATA = 3;
-
-  parameter FULL = 1;
-  parameter EMPTY = 0;
-
-  parameter EULER = 0;
+  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  typedef enum logic [1:0] {
+    STARTER_STATE,
+    INPUT_STATE,
+    OUTPUT_STATE
+  } controller_fsm;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-  // Finite State Machine
-  reg  [             2:0] controller_ctrl_fsm_int;
+  controller_fsm state;
+  logic [$clog2(MAX_DIM+1)-1:0] len_r;
+  logic [$clog2(MAX_DIM+1)-1:0] len_n;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
+  logic [$clog2(MAX_DIM*3+1)-1:0] count_pi;
+  logic [$clog2(3+1)-1:0] pos_pi_1;
+  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_b;
+  logic [$clog2(MAX_DIM+1)-1:0] pos_b_1;
+  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_c;
+  logic [$clog2(MAX_DIM+1)-1:0] pos_c_1;
+  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_f;
+  logic [$clog2(MAX_DIM+1)-1:0] pos_f_1;
 
-  // Data Internal
-  reg  [CONTROL_SIZE-1:0] index_loop;
-
-  // VECTOR ADDER
-  // CONTROL
-  wire                    start_vector_float_adder;
-  wire                    ready_vector_float_adder;
-
-  wire                    operation_vector_float_adder;
-
-  wire                    data_a_in_enable_vector_float_adder;
-  wire                    data_b_in_enable_vector_float_adder;
-  wire                    data_out_enable_vector_float_adder;
-
-  // DATA
-  reg  [   DATA_SIZE-1:0] size_in_vector_float_adder;
-  reg  [   DATA_SIZE-1:0] data_a_in_vector_float_adder;
-  reg  [   DATA_SIZE-1:0] data_b_in_vector_float_adder;
-  wire [   DATA_SIZE-1:0] data_out_vector_float_adder;
-
-  // VECTOR MULTIPLIER
-  // CONTROL
-  wire                    start_vector_float_multiplier;
-  wire                    ready_vector_float_multiplier;
-
-  wire                    data_a_in_enable_vector_float_multiplier;
-  wire                    data_b_in_enable_vector_float_multiplier;
-  wire                    data_out_enable_vector_float_multiplier;
-
-  // DATA
-  reg  [   DATA_SIZE-1:0] size_in_vector_float_multiplier;
-  reg  [   DATA_SIZE-1:0] data_a_in_vector_float_multiplier;
-  reg  [   DATA_SIZE-1:0] data_b_in_vector_float_multiplier;
-  wire [   DATA_SIZE-1:0] data_out_vector_float_multiplier;
+  dnc_word pi_buf [0:MAX_DIM*3-1];
+  dnc_word b_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word c_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word f_buf [0:MAX_DIM*MAX_DIM-1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // w(t;i,j) = pi(t;i)[1]·b(t;i;j) + pi(t;i)[2]·c(t;i,j) + pi(t;i)[3]·f(t;i;j)
-
-  // CONTROL
-  always @(posedge CLK or posedge RST) begin
+  always @(posedge CLK or negedge RST) begin : ctrl_fsm
     if (RST == 1'b0) begin
-      // Data Outputs
-      W_OUT <= ZERO_DATA;
-
-      // Control Outputs
+      state <= STARTER_STATE;
       READY <= 1'b0;
+      PI_OUT_I_ENABLE <= 1'b0;
+      PI_OUT_P_ENABLE <= 1'b0;
+      B_OUT_I_ENABLE <= 1'b0;
+      B_OUT_J_ENABLE <= 1'b0;
+      C_OUT_I_ENABLE <= 1'b0;
+      C_OUT_J_ENABLE <= 1'b0;
+      F_OUT_I_ENABLE <= 1'b0;
+      F_OUT_J_ENABLE <= 1'b0;
+      W_OUT_I_ENABLE <= 1'b0;
+      W_OUT_J_ENABLE <= 1'b0;
+      W_OUT <= ZERO_DATA;
+      idx_i <= 0;
+      idx_j <= 0;
+      len_r <= 0;
+      len_n <= 0;
+      count_pi <= 0;
+      pos_pi_1 <= 0;
+      count_b <= 0;
+      pos_b_1 <= 0;
+      count_c <= 0;
+      pos_c_1 <= 0;
+      count_f <= 0;
+      pos_f_1 <= 0;
     end else begin
-      case (controller_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
-          // Control Outputs
-          READY <= 1'b0;
+      READY <= 1'b0;
+      PI_OUT_I_ENABLE <= 1'b0;
+      PI_OUT_P_ENABLE <= 1'b0;
+      B_OUT_I_ENABLE <= 1'b0;
+      B_OUT_J_ENABLE <= 1'b0;
+      C_OUT_I_ENABLE <= 1'b0;
+      C_OUT_J_ENABLE <= 1'b0;
+      F_OUT_I_ENABLE <= 1'b0;
+      F_OUT_J_ENABLE <= 1'b0;
+      W_OUT_I_ENABLE <= 1'b0;
+      W_OUT_J_ENABLE <= 1'b0;
+      case (state)
 
+        STARTER_STATE: begin
           if (START == 1'b1) begin
-            // FSM Control
-            controller_ctrl_fsm_int <= VECTOR_FIRST_MULTIPLIER_STATE;
+            len_r <= SIZE_R_IN;
+            len_n <= SIZE_N_IN;
+            idx_i <= 0;
+            idx_j <= 0;
+            if (SIZE_R_IN == 0 || SIZE_N_IN == 0) begin
+              READY <= 1'b1;
+            end else begin
+              count_pi <= 0;
+              pos_pi_1 <= 0;
+              PI_OUT_I_ENABLE <= 1'b1;
+              PI_OUT_P_ENABLE <= 1'b1;
+              count_b <= 0;
+              pos_b_1 <= 0;
+              B_OUT_I_ENABLE <= 1'b1;
+              B_OUT_J_ENABLE <= 1'b1;
+              count_c <= 0;
+              pos_c_1 <= 0;
+              C_OUT_I_ENABLE <= 1'b1;
+              C_OUT_J_ENABLE <= 1'b1;
+              count_f <= 0;
+              pos_f_1 <= 0;
+              F_OUT_I_ENABLE <= 1'b1;
+              F_OUT_J_ENABLE <= 1'b1;
+              state <= INPUT_STATE;
+            end
           end
         end
 
-        VECTOR_FIRST_MULTIPLIER_STATE: begin  // STEP 1
-
-          // Data Inputs
-          size_in_vector_float_multiplier   <= SIZE_N_IN;
-          data_a_in_vector_float_multiplier <= PI_IN;
-          data_b_in_vector_float_multiplier <= B_IN;
+        INPUT_STATE: begin
+          if (count_pi < len_r*3 && PI_IN_P_ENABLE == 1'b1 && (PI_IN_I_ENABLE == 1'b1 || pos_pi_1 != 0)) begin
+            pi_buf[count_pi] <= PI_IN;
+            count_pi <= count_pi + 1;
+            if (count_pi + 1 < len_r*3) begin
+              if (pos_pi_1 + 1 == 3) begin
+                PI_OUT_I_ENABLE <= 1'b1;
+              end
+              PI_OUT_P_ENABLE <= 1'b1;
+            end
+            if (pos_pi_1 + 1 == 3) begin
+              pos_pi_1 <= 0;
+            end else begin
+              pos_pi_1 <= pos_pi_1 + 1;
+            end
+          end
+          if (count_b < len_r*len_n && B_IN_J_ENABLE == 1'b1 && (B_IN_I_ENABLE == 1'b1 || pos_b_1 != 0)) begin
+            b_buf[count_b] <= B_IN;
+            count_b <= count_b + 1;
+            if (count_b + 1 < len_r*len_n) begin
+              if (pos_b_1 + 1 == len_n) begin
+                B_OUT_I_ENABLE <= 1'b1;
+              end
+              B_OUT_J_ENABLE <= 1'b1;
+            end
+            if (pos_b_1 + 1 == len_n) begin
+              pos_b_1 <= 0;
+            end else begin
+              pos_b_1 <= pos_b_1 + 1;
+            end
+          end
+          if (count_c < len_r*len_n && C_IN_J_ENABLE == 1'b1 && (C_IN_I_ENABLE == 1'b1 || pos_c_1 != 0)) begin
+            c_buf[count_c] <= C_IN;
+            count_c <= count_c + 1;
+            if (count_c + 1 < len_r*len_n) begin
+              if (pos_c_1 + 1 == len_n) begin
+                C_OUT_I_ENABLE <= 1'b1;
+              end
+              C_OUT_J_ENABLE <= 1'b1;
+            end
+            if (pos_c_1 + 1 == len_n) begin
+              pos_c_1 <= 0;
+            end else begin
+              pos_c_1 <= pos_c_1 + 1;
+            end
+          end
+          if (count_f < len_r*len_n && F_IN_J_ENABLE == 1'b1 && (F_IN_I_ENABLE == 1'b1 || pos_f_1 != 0)) begin
+            f_buf[count_f] <= F_IN;
+            count_f <= count_f + 1;
+            if (count_f + 1 < len_r*len_n) begin
+              if (pos_f_1 + 1 == len_n) begin
+                F_OUT_I_ENABLE <= 1'b1;
+              end
+              F_OUT_J_ENABLE <= 1'b1;
+            end
+            if (pos_f_1 + 1 == len_n) begin
+              pos_f_1 <= 0;
+            end else begin
+              pos_f_1 <= pos_f_1 + 1;
+            end
+          end
+          if (count_pi == len_r*3 && count_b == len_r*len_n && count_c == len_r*len_n && count_f == len_r*len_n) begin
+            state <= OUTPUT_STATE;
+          end
         end
 
-        VECTOR_FIRST_ADDER_STATE: begin  // STEP 2
-
-          // Data Inputs
-          size_in_vector_float_adder   <= SIZE_N_IN;
-          data_a_in_vector_float_adder <= ZERO_DATA;
-          data_b_in_vector_float_adder <= data_out_vector_float_multiplier;
+        OUTPUT_STATE: begin
+          W_OUT <= fp_add(fp_add(fp_mul(pi_buf[int'(idx_i)*3 + 0], b_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]), fp_mul(pi_buf[int'(idx_i)*3 + 1], c_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])), fp_mul(pi_buf[int'(idx_i)*3 + 2], f_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]));
+          if (idx_j == 0) begin
+            W_OUT_I_ENABLE <= 1'b1;
+          end
+          W_OUT_J_ENABLE <= 1'b1;
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= STARTER_STATE;
+              READY <= 1'b1;
+            end else begin
+              idx_i <= idx_i + 1;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+          end
         end
 
-        VECTOR_SECOND_MULTIPLIER_STATE: begin  // STEP 3
-
-          // Data Inputs
-          size_in_vector_float_multiplier   <= SIZE_N_IN;
-          data_a_in_vector_float_multiplier <= PI_IN;
-          data_b_in_vector_float_multiplier <= C_IN;
-        end
-
-        VECTOR_SECOND_ADDER_STATE: begin  // STEP 4
-
-          // Data Inputs
-          size_in_vector_float_adder   <= SIZE_N_IN;
-          data_a_in_vector_float_adder <= data_out_vector_float_adder;
-          data_b_in_vector_float_adder <= data_out_vector_float_multiplier;
-        end
-
-        VECTOR_THIRD_MULTIPLIER_STATE: begin  // STEP 5
-
-          // Data Inputs
-          size_in_vector_float_multiplier   <= SIZE_N_IN;
-          data_a_in_vector_float_multiplier <= PI_IN;
-          data_b_in_vector_float_multiplier <= F_IN;
-        end
-
-        VECTOR_THIRD_ADDER_STATE: begin  // STEP 6
-
-          // Data Inputs
-          size_in_vector_float_adder   <= SIZE_N_IN;
-          data_a_in_vector_float_adder <= data_out_vector_float_adder;
-          data_b_in_vector_float_adder <= data_out_vector_float_multiplier;
-        end
-        default: begin
-          // FSM Control
-          controller_ctrl_fsm_int <= STARTER_STATE;
-        end
+        default: state <= STARTER_STATE;
       endcase
     end
   end
-
-  // VECTOR ADDER
-  model_vector_float_adder #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_float_adder (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_vector_float_adder),
-    .READY(ready_vector_float_adder),
-
-    .OPERATION(operation_vector_float_adder),
-
-    .DATA_A_IN_ENABLE(data_a_in_enable_vector_float_adder),
-    .DATA_B_IN_ENABLE(data_b_in_enable_vector_float_adder),
-    .DATA_OUT_ENABLE (data_out_enable_vector_float_adder),
-
-    // DATA
-    .SIZE_IN  (size_in_vector_float_adder),
-    .DATA_A_IN(data_a_in_vector_float_adder),
-    .DATA_B_IN(data_b_in_vector_float_adder),
-    .DATA_OUT (data_out_vector_float_adder)
-  );
-
-  // VECTOR MULTIPLIER
-  model_vector_float_multiplier #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_float_multiplier (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_vector_float_multiplier),
-    .READY(ready_vector_float_multiplier),
-
-    .DATA_A_IN_ENABLE(data_a_in_enable_vector_float_multiplier),
-    .DATA_B_IN_ENABLE(data_b_in_enable_vector_float_multiplier),
-    .DATA_OUT_ENABLE (data_out_enable_vector_float_multiplier),
-
-    // DATA
-    .SIZE_IN  (size_in_vector_float_multiplier),
-    .DATA_A_IN(data_a_in_vector_float_multiplier),
-    .DATA_B_IN(data_b_in_vector_float_multiplier),
-    .DATA_OUT (data_out_vector_float_multiplier)
-  );
 
 endmodule

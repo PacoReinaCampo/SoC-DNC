@@ -42,6 +42,23 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/uvm/application/arithmetic/scalar/adder/accelerator_design.sv
-
-../../../../../../../validation/uvm/application/arithmetic/scalar/adder/accelerator_testbench.sv
+../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_multiplier.sv
+../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_divider.sv
+../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_subtractor.sv
+../../../../../../../model/verilog/code/arithmetic/integer/vector/model_vector_integer_adder.sv
+../../../../../../../model/verilog/code/arithmetic/integer/vector/model_vector_integer_divider.sv
+../../../../../../../model/verilog/code/arithmetic/integer/vector/model_vector_integer_multiplier.sv
+../../../../../../../model/verilog/code/arithmetic/integer/vector/model_vector_integer_subtractor.sv
+../../../../../../../model/verilog/code/arithmetic/integer/matrix/model_matrix_integer_adder.sv
+../../../../../../../model/verilog/code/arithmetic/integer/matrix/model_matrix_integer_divider.sv
+../../../../../../../model/verilog/code/arithmetic/integer/matrix/model_matrix_integer_multiplier.sv
+../../../../../../../model/verilog/code/arithmetic/integer/matrix/model_matrix_integer_subtractor.sv
+../../../../../../../model/verilog/code/arithmetic/integer/tensor/model_tensor_integer_adder.sv
+../../../../../../../model/verilog/code/arithmetic/integer/tensor/model_tensor_integer_divider.sv
+../../../../../../../model/verilog/code/arithmetic/integer/tensor/model_tensor_integer_multiplier.sv
+../../../../../../../model/verilog/code/arithmetic/integer/tensor/model_tensor_integer_subtractor.sv
+../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../validation/tasks/verilog/application/arithmetic/dnc_model_arithmetic_design.sv
+../../../../../../../validation/tasks/verilog/library/arithmetic/dnc_model_arithmetic_tasks_testbench.sv

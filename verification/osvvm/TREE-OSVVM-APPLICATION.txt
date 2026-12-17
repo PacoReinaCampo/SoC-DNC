@@ -1,5 +1,6 @@
 application
 ├── algebra
+│   ├── dnc_accelerator_algebra_osvvm_design.vhd
 │   ├── matrix
 │   │   ├── accelerator_matrix_convolution
 │   │   │   ├── accelerator_design_pkg.vhd
@@ -106,7 +107,57 @@ application
 │       └── accelerator_vector_summation
 │           ├── accelerator_design_pkg.vhd
 │           └── accelerator_design.vhd
+├── architecture
+│   ├── mpsoc
+│   │   ├── common
+│   │   │   └── dnc_accelerator_mpsoc_osvvm_monitor.vhd
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_mpsoc_ahb4_osvvm_design.vhd
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_mpsoc_apb4_osvvm_design.vhd
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_mpsoc_axi4_osvvm_design.vhd
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_mpsoc_bb_osvvm_design.vhd
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_mpsoc_tl_osvvm_design.vhd
+│   │       └── wb
+│   │           └── dnc_accelerator_mpsoc_wb_osvvm_design.vhd
+│   ├── pu
+│   │   ├── common
+│   │   │   └── dnc_accelerator_pu_osvvm_monitor.vhd
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_pu_ahb4_osvvm_design.vhd
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_pu_apb4_osvvm_design.vhd
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_pu_axi4_osvvm_design.vhd
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_pu_bb_osvvm_design.vhd
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_pu_tl_osvvm_design.vhd
+│   │       └── wb
+│   │           └── dnc_accelerator_pu_wb_osvvm_design.vhd
+│   └── soc
+│       ├── common
+│       │   └── dnc_accelerator_soc_osvvm_monitor.vhd
+│       └── interface
+│           ├── ahb4
+│           │   └── dnc_accelerator_soc_ahb4_osvvm_design.vhd
+│           ├── apb4
+│           │   └── dnc_accelerator_soc_apb4_osvvm_design.vhd
+│           ├── axi4
+│           │   └── dnc_accelerator_soc_axi4_osvvm_design.vhd
+│           ├── bb
+│           │   └── dnc_accelerator_soc_bb_osvvm_design.vhd
+│           ├── tl
+│           │   └── dnc_accelerator_soc_tl_osvvm_design.vhd
+│           └── wb
+│               └── dnc_accelerator_soc_wb_osvvm_design.vhd
 ├── arithmetic
+│   ├── dnc_accelerator_arithmetic_osvvm_design.vhd
 │   ├── matrix
 │   │   ├── adder
 │   │   │   ├── accelerator_design_pkg.vhd
@@ -160,6 +211,7 @@ application
 │           ├── accelerator_design_pkg.vhd
 │           └── accelerator_design.vhd
 ├── intelligence
+│   ├── dnc_accelerator_intelligence_osvvm_design.vhd
 │   ├── modeling
 │   │   ├── dnc
 │   │   │   ├── memory
@@ -410,6 +462,7 @@ application
 │                   ├── accelerator_design_pkg.vhd
 │                   └── accelerator_design.vhd
 └── math
+    ├── dnc_accelerator_math_osvvm_design.vhd
     ├── matrix
     │   ├── accelerator_matrix_deviation_function
     │   │   ├── accelerator_design_pkg.vhd
@@ -450,4 +503,4 @@ application
             ├── accelerator_design_pkg.vhd
             └── accelerator_design.vhd
 
-174 directories, 276 files
+202 directories, 301 files

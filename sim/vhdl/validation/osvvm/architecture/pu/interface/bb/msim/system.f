@@ -1,0 +1,16 @@
+../../../../../../../../../model/vhdl/code/pkg/model_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/pkg/model_math_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/pkg/model_dnc_core_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/arithmetic/integer/scalar/model_scalar_integer_adder.vhd
+../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/memory/model_addressing.vhd
+../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/top/model_top.vhd
+../../../../../../../../../model/vhdl/code/architecture/pu/common/model_pu.vhd
+../../../../../../../../../model/vhdl/code/architecture/pu/interface/bb/model_pu_bb.vhd
+../../../../../../../../../validation/procedures/vhdl/library/dnc_model_vectors.vhd
+../../../../../../../../../validation/procedures/vhdl/application/architecture/pu/common/dnc_model_pu_steps.vhd
+../../../../../../../../../validation/procedures/vhdl/application/architecture/pu/interface/bb/dnc_model_pu_bb_design.vhd
+../../../../../../../../../validation/osvvm/library/dnc_model_coverage_pkg.vhd
+../../../../../../../../../validation/osvvm/application/architecture/pu/common/dnc_model_pu_osvvm_monitor.vhd
+../../../../../../../../../validation/osvvm/application/architecture/pu/interface/bb/dnc_model_pu_bb_osvvm_design.vhd
+../../../../../../../../../validation/osvvm/library/architecture/pu/common/dnc_model_pu_osvvm_clock.vhd
+../../../../../../../../../validation/osvvm/library/architecture/pu/interface/bb/dnc_model_pu_bb_osvvm_testbench.vhd

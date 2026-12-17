@@ -42,8 +42,19 @@
 ##                                                                               ##
 ###################################################################################
 
-+incdir+../../../../../../../../../validation/uvm/src
-
-../../../../../../../../../validation/uvm/application/intelligence/training/lstm/output/accelerator_lstm_output_d_trainer/accelerator_design.sv
-
-../../../../../../../../../validation/uvm/library/intelligence/training/lstm/output/accelerator_lstm_output_d_trainer/accelerator_uvm_testbench.sv
++define+UVM_NO_DPI
++incdir+../../../../../../../../../../validation/uvm/src
+../../../../../../../../../../validation/uvm/src/uvm_pkg.sv
+../../../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../../../model/verilog/code/pkg/model_dnc_core_verilog_pkg.sv
+../../../../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/memory/model_addressing.sv
+../../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/top/model_top.sv
+../../../../../../../../../../model/verilog/code/pkg/model_lstm_controller_verilog_pkg.sv
+../../../../../../../../../../model/verilog/code/intelligence/training/lstm/model_output_trainer.sv
+../../../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../../../../validation/tasks/verilog/application/intelligence/dnc_model_intelligence_design.sv
+../../../../../../../../../../validation/uvm/library/dnc_model_uvm_pkg.sv
+../../../../../../../../../../validation/uvm/application/intelligence/dnc_model_intelligence_uvm_design.sv
+../../../../../../../../../../validation/uvm/library/intelligence/dnc_model_intelligence_uvm_testbench.sv

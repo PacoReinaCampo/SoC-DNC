@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              Peripheral-DNC for MPSoC                                      //
+//              Differentiable Neural Computer for MPSoC                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2020-2021 by the author(s)
@@ -39,145 +39,47 @@
 
 module accelerator_write_content_weighting #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 64
+  parameter CONTROL_SIZE = 4
 ) (
-  // GLOBAL
-  input CLK,
-  input RST,
-
-  // CONTROL
+  input  CLK,
+  input  RST,
   input  START,
   output READY,
-
-  input K_IN_ENABLE,  // for k in 0 to W-1
-
-  output K_OUT_ENABLE,  // for k in 0 to W-1
-
-  input M_IN_J_ENABLE,  // for j in 0 to N-1
-  input M_IN_K_ENABLE,  // for k in 0 to W-1
-
-  output M_OUT_J_ENABLE,  // for j in 0 to N-1
-  output M_OUT_K_ENABLE,  // for k in 0 to W-1
-
-  output C_OUT_ENABLE,  // for j in 0 to N-1
-
-  // DATA
-  input [DATA_SIZE-1:0] SIZE_N_IN,
-  input [DATA_SIZE-1:0] SIZE_W_IN,
-
-  input [DATA_SIZE-1:0] K_IN,
-  input [DATA_SIZE-1:0] M_IN,
-  input [DATA_SIZE-1:0] BETA_IN,
-
+  input  K_IN_ENABLE,
+  output K_OUT_ENABLE,
+  input  M_IN_J_ENABLE,
+  input  M_IN_K_ENABLE,
+  output M_OUT_J_ENABLE,
+  output M_OUT_K_ENABLE,
+  output C_OUT_ENABLE,
+  input  [CONTROL_SIZE-1:0] SIZE_N_IN,
+  input  [CONTROL_SIZE-1:0] SIZE_W_IN,
+  input  [DATA_SIZE-1:0] K_IN,
+  input  [DATA_SIZE-1:0] M_IN,
+  input  [DATA_SIZE-1:0] BETA_IN,
   output [DATA_SIZE-1:0] C_OUT
 );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Signals
-  //////////////////////////////////////////////////////////////////////////////
-
-  // VECTOR CONTENT BASED ADDRESSING
-  // CONTROL
-  wire                 start_vector_content_based_addressing;
-  wire                 ready_vector_content_based_addressing;
-
-  wire                 k_in_enable_vector_content_based_addressing;
-
-  wire                 k_out_enable_vector_content_based_addressing;
-
-  wire                 m_in_i_enable_vector_content_based_addressing;
-  wire                 m_in_j_enable_vector_content_based_addressing;
-
-  wire                 m_out_i_enable_vector_content_based_addressing;
-  wire                 m_out_j_enable_vector_content_based_addressing;
-
-  wire                 c_out_enable_vector_content_based_addressing;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_i_in_vector_content_based_addressing;
-  wire [DATA_SIZE-1:0] size_j_in_vector_content_based_addressing;
-
-  wire [DATA_SIZE-1:0] k_in_vector_content_based_addressing;
-  wire [DATA_SIZE-1:0] m_in_vector_content_based_addressing;
-  wire [DATA_SIZE-1:0] beta_in_vector_content_based_addressing;
-
-  wire [DATA_SIZE-1:0] c_out_vector_content_based_addressing;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // c(t;j) = C(M(t-1;j;k),k(t;k),beta(t))
-
-  // ASSIGNATIONS
-  // CONTROL
-  assign start_vector_content_based_addressing         = START;
-  assign READY                                         = ready_vector_content_based_addressing;
-
-  assign k_in_enable_vector_content_based_addressing   = K_IN_ENABLE;
-
-  assign K_OUT_ENABLE                                  = k_out_enable_vector_content_based_addressing;
-
-  assign m_in_i_enable_vector_content_based_addressing = M_IN_J_ENABLE;
-  assign m_in_j_enable_vector_content_based_addressing = M_IN_K_ENABLE;
-
-  assign M_OUT_J_ENABLE                                = m_out_i_enable_vector_content_based_addressing;
-  assign M_OUT_K_ENABLE                                = m_out_j_enable_vector_content_based_addressing;
-
-  assign C_OUT_ENABLE                                  = c_out_enable_vector_content_based_addressing;
-
-  // DATA
-  assign size_i_in_vector_content_based_addressing     = SIZE_N_IN;
-  assign size_j_in_vector_content_based_addressing     = SIZE_N_IN;
-
-  assign k_in_vector_content_based_addressing          = K_IN;
-  assign m_in_vector_content_based_addressing          = M_IN;
-  assign beta_in_vector_content_based_addressing       = BETA_IN;
-
-  assign C_OUT                                         = c_out_vector_content_based_addressing;
-
-  // VECTOR CONTENT BASED ADDRESSING
   accelerator_content_based_addressing #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) accelerator_content_based_addressing_i (
-    // GLOBAL
+    .DATA_SIZE(DATA_SIZE), .CONTROL_SIZE(CONTROL_SIZE)
+  ) content (
     .CLK(CLK),
     .RST(RST),
-
-    // CONTROL
-    .START(start_vector_content_based_addressing),
-    .READY(ready_vector_content_based_addressing),
-
-    .K_IN_ENABLE(k_in_enable_vector_content_based_addressing),
-
-    .K_OUT_ENABLE(k_out_enable_vector_content_based_addressing),
-
-    .M_IN_I_ENABLE(m_in_i_enable_vector_content_based_addressing),
-    .M_IN_J_ENABLE(m_in_j_enable_vector_content_based_addressing),
-
-    .M_OUT_I_ENABLE(m_out_i_enable_vector_content_based_addressing),
-    .M_OUT_J_ENABLE(m_out_j_enable_vector_content_based_addressing),
-
-    .C_OUT_ENABLE(c_out_enable_vector_content_based_addressing),
-
-    // DATA
-    .SIZE_I_IN(size_i_in_vector_content_based_addressing),
-    .SIZE_J_IN(size_j_in_vector_content_based_addressing),
-
-    .K_IN   (k_in_vector_content_based_addressing),
-    .M_IN   (m_in_vector_content_based_addressing),
-    .BETA_IN(beta_in_vector_content_based_addressing),
-
-    .C_OUT(c_out_vector_content_based_addressing)
+    .START(START),
+    .READY(READY),
+    .K_IN_ENABLE(K_IN_ENABLE),
+    .K_OUT_ENABLE(K_OUT_ENABLE),
+    .M_IN_I_ENABLE(M_IN_J_ENABLE),
+    .M_IN_J_ENABLE(M_IN_K_ENABLE),
+    .M_OUT_I_ENABLE(M_OUT_J_ENABLE),
+    .M_OUT_J_ENABLE(M_OUT_K_ENABLE),
+    .C_OUT_ENABLE(C_OUT_ENABLE),
+    .SIZE_I_IN(SIZE_N_IN),
+    .SIZE_J_IN(SIZE_W_IN),
+    .K_IN(K_IN),
+    .M_IN(M_IN),
+    .BETA_IN(BETA_IN),
+    .C_OUT(C_OUT)
   );
 
 endmodule

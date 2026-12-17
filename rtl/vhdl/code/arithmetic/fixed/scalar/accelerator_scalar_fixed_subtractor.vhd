@@ -44,7 +44,7 @@ use ieee.numeric_std.all;
 
 use work.accelerator_arithmetic_vhdl_pkg.all;
 
-entity accelerator_scalar_fixed_adder is
+entity accelerator_scalar_fixed_subtractor is
   generic (
     DATA_SIZE    : integer := 64;
     CONTROL_SIZE : integer := 4
@@ -67,9 +67,9 @@ entity accelerator_scalar_fixed_adder is
     DATA_OUT     : out std_logic_vector(DATA_SIZE-1 downto 0);
     OVERFLOW_OUT : out std_logic
     );
-end accelerator_scalar_fixed_adder;
+end accelerator_scalar_fixed_subtractor;
 
-architecture accelerator_scalar_fixed_adder_architecture of accelerator_scalar_fixed_adder is
+architecture accelerator_scalar_fixed_subtractor_architecture of accelerator_scalar_fixed_subtractor is
 
   ------------------------------------------------------------------------------
   -- Types
@@ -123,6 +123,8 @@ begin
   ctrl_fsm : process (CLK, RST)
   begin
     if(RST = '0') then
+      adder_ctrl_fsm_int <= STARTER_STATE;
+
       -- Data Outputs
       OVERFLOW_OUT <= '0';
 
@@ -298,4 +300,4 @@ begin
   -- Data Outputs
   DATA_OUT <= data_out_sign_int & data_out_exponent_int(EXPONENT_SIZE-1 downto 0) & data_out_mantissa_int(MANTISSA_SIZE-1 downto 0);
 
-end accelerator_scalar_fixed_adder_architecture;
+end accelerator_scalar_fixed_subtractor_architecture;

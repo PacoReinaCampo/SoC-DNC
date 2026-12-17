@@ -1,0 +1,14 @@
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv
+../../../../../../../../../rtl/verilog/code/architecture/pu/common/accelerator_pu.sv
+../../../../../../../../../rtl/verilog/code/architecture/mpsoc/common/accelerator_mpsoc.sv
+../../../../../../../../../rtl/verilog/code/architecture/mpsoc/interface/tl/accelerator_mpsoc_tl.sv
+../../../../../../../../../verification/procedures/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../../verification/procedures/verilog/application/architecture/mpsoc/common/dnc_accelerator_mpsoc_steps.sv
+../../../../../../../../../verification/procedures/verilog/application/architecture/mpsoc/interface/tl/dnc_accelerator_mpsoc_tl_design.sv
+../../../../../../../../../verification/procedures/verilog/library/architecture/mpsoc/common/dnc_accelerator_mpsoc_procedures_clock.sv
+../../../../../../../../../verification/procedures/verilog/library/architecture/mpsoc/interface/tl/dnc_accelerator_mpsoc_tl_procedures_testbench.sv

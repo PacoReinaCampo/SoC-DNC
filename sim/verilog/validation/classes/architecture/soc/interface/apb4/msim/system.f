@@ -1,0 +1,17 @@
+../../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/pkg/model_dnc_core_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/memory/model_addressing.sv
+../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/top/model_top.sv
+../../../../../../../../../model/verilog/code/architecture/pu/common/model_pu.sv
+../../../../../../../../../model/verilog/code/architecture/soc/common/model_soc.sv
+../../../../../../../../../model/verilog/code/architecture/soc/interface/apb4/model_soc_apb4.sv
+../../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../../../validation/tasks/verilog/application/architecture/soc/common/dnc_model_soc_steps.sv
+../../../../../../../../../validation/tasks/verilog/application/architecture/soc/interface/apb4/dnc_model_soc_apb4_design.sv
+../../../../../../../../../validation/classes/library/dnc_model_classes_pkg.sv
+../../../../../../../../../validation/classes/application/architecture/soc/common/dnc_model_soc_classes_monitor.sv
+../../../../../../../../../validation/classes/application/architecture/soc/interface/apb4/dnc_model_soc_apb4_classes_design.sv
+../../../../../../../../../validation/classes/library/architecture/soc/common/dnc_model_soc_classes_clock.sv
+../../../../../../../../../validation/classes/library/architecture/soc/interface/apb4/dnc_model_soc_apb4_classes_testbench.sv

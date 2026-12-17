@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              Peripheral-DNC for MPSoC                                      //
+//              Differentiable Neural Computer for MPSoC                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2020-2021 by the author(s)
@@ -39,1014 +39,832 @@
 
 module model_addressing #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 64
+  parameter CONTROL_SIZE = 4
 ) (
   // GLOBAL
-  input CLK,
-  input RST,
+  input  wire  CLK,
+  input  wire  RST,
 
   // CONTROL
-  input      START,
-  output reg READY,
-
-  input K_READ_IN_I_ENABLE,  // for i in 0 to R-1
-  input K_READ_IN_K_ENABLE,  // for k in 0 to W-1
-
-  output reg K_READ_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg K_READ_OUT_K_ENABLE,  // for k in 0 to W-1
-
-  input BETA_READ_IN_ENABLE,  // for i in 0 to R-1
-
-  output reg BETA_READ_OUT_ENABLE,  // for i in 0 to R-1
-
-  input F_READ_IN_ENABLE,  // for i in 0 to R-1
-
-  output reg F_READ_OUT_ENABLE,  // for i in 0 to R-1
-
-  input PI_READ_IN_ENABLE,  // for i in 0 to R-1
-
-  output reg PI_READ_OUT_ENABLE,  // for i in 0 to R-1
-
-  input K_WRITE_IN_K_ENABLE,  // for k in 0 to W-1
-
-  output reg K_WRITE_OUT_K_ENABLE,  // for k in 0 to W-1
-
-  input E_WRITE_IN_K_ENABLE,  // for k in 0 to W-1
-
-  output reg E_WRITE_OUT_K_ENABLE,  // for k in 0 to W-1
-
-  input V_WRITE_IN_K_ENABLE,  // for k in 0 to W-1
-
-  output reg V_WRITE_OUT_K_ENABLE,  // for k in 0 to W-1
-
-  output reg R_OUT_I_ENABLE,  // for i in 0 to R-1
-  output reg R_OUT_K_ENABLE,  // for k in 0 to W-1
+  input  wire  START,
+  output logic READY,
+  input  wire  K_READ_IN_I_ENABLE,
+  input  wire  K_READ_IN_K_ENABLE,
+  output logic K_READ_OUT_I_ENABLE,
+  output logic K_READ_OUT_K_ENABLE,
+  input  wire  BETA_READ_IN_ENABLE,
+  output logic BETA_READ_OUT_ENABLE,
+  input  wire  F_READ_IN_ENABLE,
+  output logic F_READ_OUT_ENABLE,
+  input  wire  PI_READ_IN_I_ENABLE,
+  input  wire  PI_READ_IN_P_ENABLE,
+  output logic PI_READ_OUT_I_ENABLE,
+  output logic PI_READ_OUT_P_ENABLE,
+  input  wire  K_WRITE_IN_K_ENABLE,
+  input  wire  E_WRITE_IN_K_ENABLE,
+  input  wire  V_WRITE_IN_K_ENABLE,
+  output logic K_WRITE_OUT_K_ENABLE,
+  output logic E_WRITE_OUT_K_ENABLE,
+  output logic V_WRITE_OUT_K_ENABLE,
+  output logic R_OUT_I_ENABLE,
+  output logic R_OUT_K_ENABLE,
 
   // DATA
-  input [DATA_SIZE-1:0] SIZE_R_IN,
-  input [DATA_SIZE-1:0] SIZE_W_IN,
-
-  input [DATA_SIZE-1:0] K_READ_IN,
-  input [DATA_SIZE-1:0] BETA_READ_IN,
-  input [DATA_SIZE-1:0] F_READ_IN,
-  input [DATA_SIZE-1:0] PI_READ_IN,
-
-  input [DATA_SIZE-1:0] K_WRITE_IN,
-  input [DATA_SIZE-1:0] BETA_WRITE_IN,
-  input [DATA_SIZE-1:0] E_WRITE_IN,
-  input [DATA_SIZE-1:0] V_WRITE_IN,
-  input [DATA_SIZE-1:0] GA_WRITE_IN,
-  input [DATA_SIZE-1:0] GW_WRITE_IN,
-
-  output reg [DATA_SIZE-1:0] R_OUT
+  input  wire  [CONTROL_SIZE-1:0] SIZE_R_IN,
+  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
+  input  wire  [CONTROL_SIZE-1:0] SIZE_W_IN,
+  input  wire  [DATA_SIZE-1:0] K_READ_IN,
+  input  wire  [DATA_SIZE-1:0] BETA_READ_IN,
+  input  wire  [DATA_SIZE-1:0] F_READ_IN,
+  input  wire  [DATA_SIZE-1:0] PI_READ_IN,
+  input  wire  [DATA_SIZE-1:0] K_WRITE_IN,
+  input  wire  [DATA_SIZE-1:0] BETA_WRITE_IN,
+  input  wire  [DATA_SIZE-1:0] E_WRITE_IN,
+  input  wire  [DATA_SIZE-1:0] V_WRITE_IN,
+  input  wire  [DATA_SIZE-1:0] GA_WRITE_IN,
+  input  wire  [DATA_SIZE-1:0] GW_WRITE_IN,
+  output logic [DATA_SIZE-1:0] R_OUT
 );
+
+  import model_arithmetic_verilog_pkg::*;
+  import model_dnc_core_verilog_pkg::*;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functionality
+  //////////////////////////////////////////////////////////////////////////////
+
+  // One recurrent memory step per START. Reset or a dimension change clears the history.
+  // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [3:0] STARTER_STATE = 0;
-  parameter [3:0] PRECEDENCE_WEIGHTING_STATE = 1;
-  parameter [3:0] TEMPORAL_LINK_MATRIX_STATE = 2;
-  parameter [3:0] BACKWARD_FORWARD_WEIGHTING_STATE = 3;
-  parameter [3:0] MEMORY_RETENTION_VECTOR_STATE = 4;
-  parameter [3:0] USAGE_VECTOR_STATE = 5;
-  parameter [3:0] ALLOCATION_WEIGHTING_STATE = 6;
-  parameter [3:0] READ_WRITE_CONTENT_WEIGHTING_STATE = 7;
-  parameter [3:0] READ_WRITE_WEIGHTING_STATE = 8;
-  parameter [3:0] MEMORY_MATRIX_STATE = 9;
-  parameter [3:0] READ_VECTORS_STATE = 10;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
-  parameter ZERO_CONTROL = 0;
-  parameter ONE_CONTROL = 1;
-  parameter TWO_CONTROL = 2;
-  parameter THREE_CONTROL = 3;
-
-  parameter ZERO_DATA = 0;
-  parameter ONE_DATA = 1;
-  parameter TWO_DATA = 2;
-  parameter THREE_DATA = 3;
-
-  parameter FULL = 1;
-  parameter EMPTY = 0;
-
-  parameter EULER = 0;
+  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  typedef enum logic [5:0] {
+    STARTER_STATE,
+    INPUT_STATE,
+    INIT_MEMORY_STATE,
+    INIT_LINKS_STATE,
+    INIT_USAGE_STATE,
+    INIT_READ_STATE,
+    USAGE_START_STATE,
+    USAGE_RETAIN_STATE,
+    USAGE_UPDATE_STATE,
+    ALLOCATION_START_STATE,
+    ALLOCATION_PRODUCT_STATE,
+    ALLOCATION_STORE_STATE,
+    WRITE_START_STATE,
+    WRITE_COSINE_STATE,
+    WRITE_STORE_STATE,
+    WRITE_FIRST_STATE,
+    WRITE_MAXIMUM_STATE,
+    WRITE_EXPONENT_STATE,
+    WRITE_SUM_STATE,
+    WRITE_DIVIDE_STATE,
+    WRITE_WEIGHT_STATE,
+    WRITE_MEMORY_STATE,
+    LINKS_STATE,
+    CLEAR_STATE,
+    SUM_STATE,
+    PRECEDENCE_STATE,
+    FORWARD_START_STATE,
+    FORWARD_SUM_STATE,
+    FORWARD_STORE_STATE,
+    BACKWARD_START_STATE,
+    BACKWARD_SUM_STATE,
+    BACKWARD_STORE_STATE,
+    READ_START_STATE,
+    READ_COSINE_STATE,
+    READ_STORE_STATE,
+    READ_SOFTMAX_FIRST_STATE,
+    READ_SOFTMAX_MAXIMUM_STATE,
+    READ_SOFTMAX_EXPONENT_STATE,
+    READ_SOFTMAX_SUM_STATE,
+    READ_SOFTMAX_DIVIDE_STATE,
+    READ_SOFTMAX_NEXT_STATE,
+    READ_WEIGHT_STATE,
+    COMMIT_STATE,
+    READOUT_START_STATE,
+    READOUT_SUM_STATE,
+    READOUT_STORE_STATE
+  } controller_fsm;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-  // Finite State Machine
-  reg  [          3:0] controller_ctrl_fsm_int;
-
-  // ALLOCATION WEIGHTING
-  // CONTROL
-  wire                 start_allocation_weighting;
-  wire                 ready_allocation_weighting;
-
-  wire                 u_in_enable_allocation_weighting;
-
-  wire                 u_out_enable_allocation_weighting;
-
-  wire                 a_out_enable_allocation_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_allocation_weighting;
-
-  wire [DATA_SIZE-1:0] u_in_allocation_weighting;
-
-  wire [DATA_SIZE-1:0] a_out_allocation_weighting;
-
-  // BACKWARD WEIGHTING
-  // CONTROL
-  wire                 start_backward_weighting;
-  wire                 ready_backward_weighting;
-
-  wire                 l_in_g_enable_backward_weighting;
-  wire                 l_in_j_enable_backward_weighting;
-
-  wire                 w_in_i_enable_backward_weighting;
-  wire                 w_in_j_enable_backward_weighting;
-
-  wire                 b_i_enable_backward_weighting;
-  wire                 b_j_enable_backward_weighting;
-
-  wire                 b_out_i_enable_backward_weighting;
-  wire                 b_out_j_enable_backward_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_backward_weighting;
-  wire [DATA_SIZE-1:0] size_n_in_backward_weighting;
-
-  wire [DATA_SIZE-1:0] l_in_backward_weighting;
-  wire [DATA_SIZE-1:0] w_in_backward_weighting;
-
-  wire [DATA_SIZE-1:0] b_out_backward_weighting;
-
-  // FORWARD WEIGHTING
-  // CONTROL
-  wire                 start_forward_weighting;
-  wire                 ready_forward_weighting;
-
-  wire                 l_in_g_enable_forward_weighting;
-  wire                 l_in_j_enable_forward_weighting;
-
-  wire                 w_in_i_enable_forward_weighting;
-  wire                 w_in_j_enable_forward_weighting;
-
-  wire                 f_i_enable_forward_weighting;
-  wire                 f_j_enable_forward_weighting;
-
-  wire                 f_out_i_enable_forward_weighting;
-  wire                 f_out_j_enable_forward_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_forward_weighting;
-  wire [DATA_SIZE-1:0] size_n_in_forward_weighting;
-
-  wire [DATA_SIZE-1:0] l_in_forward_weighting;
-
-  wire [DATA_SIZE-1:0] w_in_forward_weighting;
-
-  wire [DATA_SIZE-1:0] f_out_forward_weighting;
-
-  // MEMORY MATRIX
-  // CONTROL
-  wire                 start_memory_matrix;
-  wire                 ready_memory_matrix;
-
-  wire                 m_in_j_enable_memory_matrix;
-  wire                 m_in_k_enable_memory_matrix;
-
-  wire                 w_in_j_enable_memory_matrix;
-  wire                 v_in_k_enable_memory_matrix;
-  wire                 e_in_k_enable_memory_matrix;
-
-  wire                 w_out_j_enable_memory_matrix;
-  wire                 v_out_k_enable_memory_matrix;
-  wire                 e_out_k_enable_memory_matrix;
-
-  wire                 m_out_j_enable_memory_matrix;
-  wire                 m_out_k_enable_memory_matrix;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_memory_matrix;
-  wire [DATA_SIZE-1:0] size_w_in_memory_matrix;
-
-  wire [DATA_SIZE-1:0] m_in_memory_matrix;
-
-  wire [DATA_SIZE-1:0] w_in_memory_matrix;
-  wire [DATA_SIZE-1:0] v_in_memory_matrix;
-  wire [DATA_SIZE-1:0] e_in_memory_matrix;
-
-  wire [DATA_SIZE-1:0] m_out_memory_matrix;
-
-  // MEMORY RETENTION VECTOR
-  // CONTROL
-  wire                 start_memory_retention_vector;
-  wire                 ready_memory_retention_vector;
-
-  wire                 f_in_enable_memory_retention_vector;
-
-  wire                 f_out_enable_memory_retention_vector;
-
-  wire                 w_in_i_enable_memory_retention_vector;
-  wire                 w_in_j_enable_memory_retention_vector;
-
-  wire                 w_out_i_enable_memory_retention_vector;
-  wire                 w_out_j_enable_memory_retention_vector;
-
-  wire                 psi_out_enable_memory_retention_vector;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_memory_retention_vector;
-  wire [DATA_SIZE-1:0] size_n_in_memory_retention_vector;
-
-  wire [DATA_SIZE-1:0] f_in_memory_retention_vector;
-  wire [DATA_SIZE-1:0] w_in_memory_retention_vector;
-
-  wire [DATA_SIZE-1:0] psi_out_memory_retention_vector;
-
-  // PRECEDENCE WEIGHTING
-  // CONTROL
-  reg                  start_precedence_weighting;
-  wire                 ready_precedence_weighting;
-
-  wire                 w_in_enable_precedence_weighting;
-  wire                 p_in_enable_precedence_weighting;
-
-  wire                 w_out_enable_precedence_weighting;
-  wire                 p_out_enable_precedence_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_precedence_weighting;
-  wire [DATA_SIZE-1:0] size_n_in_precedence_weighting;
-
-  wire [DATA_SIZE-1:0] w_in_precedence_weighting;
-  wire [DATA_SIZE-1:0] p_in_precedence_weighting;
-
-  wire [DATA_SIZE-1:0] p_out_precedence_weighting;
-
-  // READ CONTENT WEIGHTING
-  // CONTROL
-  wire                 start_read_content_weighting;
-  wire                 ready_read_content_weighting;
-
-  wire                 k_in_enable_read_content_weighting;
-
-  wire                 k_out_enable_read_content_weighting;
-
-  wire                 m_in_j_enable_read_content_weighting;
-  wire                 m_in_k_enable_read_content_weighting;
-
-  wire                 m_out_j_enable_read_content_weighting;
-  wire                 m_out_k_enable_read_content_weighting;
-
-  wire                 c_out_enable_read_content_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_read_content_weighting;
-  wire [DATA_SIZE-1:0] size_w_in_read_content_weighting;
-
-  wire [DATA_SIZE-1:0] k_in_read_content_weighting;
-  wire [DATA_SIZE-1:0] m_in_read_content_weighting;
-  wire [DATA_SIZE-1:0] beta_in_read_content_weighting;
-
-  wire [DATA_SIZE-1:0] c_out_read_content_weighting;
-
-  // READ VECTORS
-  // CONTROL
-  wire                 start_read_vectors;
-  wire                 ready_read_vectors;
-
-  wire                 m_in_j_enable_read_vectors;
-  wire                 m_in_k_enable_read_vectors;
-
-  wire                 m_out_j_enable_read_vectors;
-  wire                 m_out_k_enable_read_vectors;
-
-  wire                 w_in_i_enable_read_vectors;
-  wire                 w_in_j_enable_read_vectors;
-
-  wire                 w_out_i_enable_read_vectors;
-  wire                 w_out_j_enable_read_vectors;
-
-  wire                 r_out_i_enable_read_vectors;
-  wire                 r_out_k_enable_read_vectors;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_read_vectors;
-  wire [DATA_SIZE-1:0] size_n_in_read_vectors;
-  wire [DATA_SIZE-1:0] size_w_in_read_vectors;
-
-  wire [DATA_SIZE-1:0] m_in_read_vectors;
-  wire [DATA_SIZE-1:0] w_in_read_vectors;
-
-  wire [DATA_SIZE-1:0] r_out_read_vectors;
-
-  // READ WEIGHTING
-  // CONTROL
-  wire                 start_read_weighting;
-  wire                 ready_read_weighting;
-
-  wire                 pi_in_i_enable_read_weighting;
-  wire                 pi_in_p_enable_read_weighting;
-
-  wire                 pi_out_i_enable_read_weighting;
-  wire                 pi_out_p_enable_read_weighting;
-
-  wire                 b_in_i_enable_read_weighting;
-  wire                 b_in_j_enable_read_weighting;
-
-  wire                 b_out_i_enable_read_weighting;
-  wire                 b_out_j_enable_read_weighting;
-
-  wire                 c_in_i_enable_read_weighting;
-  wire                 c_in_j_enable_read_weighting;
-
-  wire                 c_out_i_enable_read_weighting;
-  wire                 c_out_j_enable_read_weighting;
-
-  wire                 f_in_i_enable_read_weighting;
-  wire                 f_in_j_enable_read_weighting;
-
-  wire                 f_out_i_enable_read_weighting;
-  wire                 f_out_j_enable_read_weighting;
-
-  wire                 w_out_i_enable_read_weighting;
-  wire                 w_out_j_enable_read_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_r_in_read_weighting;
-  wire [DATA_SIZE-1:0] size_n_in_read_weighting;
-
-  wire [DATA_SIZE-1:0] pi_in_read_weighting;
-
-  wire [DATA_SIZE-1:0] b_in_read_weighting;
-  wire [DATA_SIZE-1:0] c_in_read_weighting;
-  wire [DATA_SIZE-1:0] f_in_read_weighting;
-
-  wire [DATA_SIZE-1:0] w_out_read_weighting;
-
-  // TEMPORAL LINK MATRIX
-  // CONTROL
-  wire                 start_temporal_link_matrix;
-  wire                 ready_temporal_link_matrix;
-
-  wire                 l_in_g_enable_temporal_link_matrix;
-  wire                 l_in_j_enable_temporal_link_matrix;
-
-  wire                 w_in_enable_temporal_link_matrix;
-  wire                 p_in_enable_temporal_link_matrix;
-
-  wire                 w_out_enable_temporal_link_matrix;
-  wire                 p_out_enable_temporal_link_matrix;
-
-  wire                 l_out_g_enable_temporal_link_matrix;
-  wire                 l_out_j_enable_temporal_link_matrix;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_temporal_link_matrix;
-
-  wire [DATA_SIZE-1:0] l_in_temporal_link_matrix;
-  wire [DATA_SIZE-1:0] w_in_temporal_link_matrix;
-  wire [DATA_SIZE-1:0] p_in_temporal_link_matrix;
-
-  wire [DATA_SIZE-1:0] l_out_temporal_link_matrix;
-
-  // USAGE VECTOR
-  // CONTROL
-  wire                 start_usage_vector;
-  wire                 ready_usage_vector;
-
-  wire                 u_in_enable_usage_vector;
-  wire                 w_in_enable_usage_vector;
-  wire                 psi_in_enable_usage_vector;
-
-  wire                 u_out_enable_usage_vector;
-  wire                 w_out_enable_usage_vector;
-  wire                 psi_out_enable_usage_vector;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_usage_vector;
-
-  wire [DATA_SIZE-1:0] u_in_usage_vector;
-  wire [DATA_SIZE-1:0] w_in_usage_vector;
-  wire [DATA_SIZE-1:0] psi_in_usage_vector;
-
-  wire [DATA_SIZE-1:0] u_out_usage_vector;
-
-  // WRITE CONTENT WEIGHTING
-  // CONTROL
-  wire                 start_write_content_weighting;
-  wire                 ready_write_content_weighting;
-
-  wire                 k_in_enable_write_content_weighting;
-
-  wire                 k_out_enable_write_content_weighting;
-
-  wire                 m_in_j_enable_write_content_weighting;
-  wire                 m_in_k_enable_write_content_weighting;
-
-  wire                 m_out_j_enable_write_content_weighting;
-  wire                 m_out_k_enable_write_content_weighting;
-
-  wire                 c_out_enable_write_content_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_write_content_weighting;
-  wire [DATA_SIZE-1:0] size_w_in_write_content_weighting;
-
-  wire [DATA_SIZE-1:0] k_in_write_content_weighting;
-  wire [DATA_SIZE-1:0] m_in_write_content_weighting;
-  wire [DATA_SIZE-1:0] beta_in_write_content_weighting;
-
-  wire [DATA_SIZE-1:0] c_out_content_weighting;
-
-  // WRITE WEIGHTING
-  // CONTROL
-  wire                 start_write_weighting;
-  wire                 ready_write_weighting;
-
-  wire                 a_in_enable_write_weighting;
-  wire                 c_in_enable_write_weighting;
-
-  wire                 a_out_enable_write_weighting;
-  wire                 c_out_enable_write_weighting;
-
-  wire                 w_out_enable_write_weighting;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_n_in_write_weighting;
-
-  wire [DATA_SIZE-1:0] a_in_write_weighting;
-  wire [DATA_SIZE-1:0] c_in_write_weighting;
-
-  wire [DATA_SIZE-1:0] ga_in_write_weighting;
-  wire [DATA_SIZE-1:0] gw_in_write_weighting;
-
-  wire [DATA_SIZE-1:0] w_out_write_weighting;
+  controller_fsm state;
+  logic [$clog2(MAX_DIM+1)-1:0] len_r;
+  logic [$clog2(MAX_DIM+1)-1:0] len_n;
+  logic [$clog2(MAX_DIM+1)-1:0] len_w;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_g;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_i;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_k;
+  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_k_read;
+  logic [$clog2(MAX_DIM+1)-1:0] pos_k_read_1;
+  logic [$clog2(MAX_DIM+1)-1:0] count_beta_read;
+  logic [$clog2(MAX_DIM+1)-1:0] count_f_read;
+  logic [$clog2(MAX_DIM*3+1)-1:0] count_pi_read;
+  logic [$clog2(3+1)-1:0] pos_pi_read_1;
+  logic [$clog2(MAX_DIM+1)-1:0] count_k_write;
+  logic [$clog2(MAX_DIM+1)-1:0] count_e_write;
+  logic [$clog2(MAX_DIM+1)-1:0] count_v_write;
+
+  dnc_word beta_write_buf;
+  dnc_word ga_write_buf;
+  dnc_word gw_write_buf;
+  dnc_word retention;
+  dnc_word product_int;
+  dnc_word write_dot;
+  dnc_word write_square;
+  dnc_word write_norm;
+  dnc_word write_max;
+  dnc_word write_total;
+  dnc_word acc_forward;
+  dnc_word acc_backward;
+  dnc_word read_dot;
+  dnc_word read_square;
+  dnc_word read_norm;
+  dnc_word read_max;
+  dnc_word read_total;
+  dnc_word acc_readout;
+  logic initialized;
+  dnc_word k_read_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word beta_read_buf [0:MAX_DIM-1];
+  dnc_word f_read_buf [0:MAX_DIM-1];
+  dnc_word pi_read_buf [0:MAX_DIM*3-1];
+  dnc_word k_write_buf [0:MAX_DIM-1];
+  dnc_word e_write_buf [0:MAX_DIM-1];
+  dnc_word v_write_buf [0:MAX_DIM-1];
+  dnc_word memory_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word link_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word precedence_buf [0:MAX_DIM-1];
+  dnc_word u_buf [0:MAX_DIM-1];
+  dnc_word write_buf [0:MAX_DIM-1];
+  dnc_word read_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word write_content_buf [0:MAX_DIM-1];
+  dnc_word read_content_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word forward_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word backward_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word alloc_buf [0:MAX_DIM-1];
+  dnc_word write_score [0:MAX_DIM-1];
+  dnc_word read_score [0:MAX_DIM*MAX_DIM-1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // CONTROL
-  always @(posedge CLK or posedge RST) begin
+  always @(posedge CLK or negedge RST) begin : ctrl_fsm
     if (RST == 1'b0) begin
-      // Data Outputs
-      R_OUT <= ZERO_DATA;
-
-      // Control Outputs
+      state <= STARTER_STATE;
       READY <= 1'b0;
+      K_READ_OUT_I_ENABLE <= 1'b0;
+      K_READ_OUT_K_ENABLE <= 1'b0;
+      BETA_READ_OUT_ENABLE <= 1'b0;
+      F_READ_OUT_ENABLE <= 1'b0;
+      PI_READ_OUT_I_ENABLE <= 1'b0;
+      PI_READ_OUT_P_ENABLE <= 1'b0;
+      K_WRITE_OUT_K_ENABLE <= 1'b0;
+      E_WRITE_OUT_K_ENABLE <= 1'b0;
+      V_WRITE_OUT_K_ENABLE <= 1'b0;
+      R_OUT_I_ENABLE <= 1'b0;
+      R_OUT_K_ENABLE <= 1'b0;
+      R_OUT <= ZERO_DATA;
+      idx_g <= 0;
+      idx_i <= 0;
+      idx_j <= 0;
+      idx_k <= 0;
+      initialized <= 1'b0;
+      len_r <= 0;
+      len_n <= 0;
+      len_w <= 0;
+      count_k_read <= 0;
+      pos_k_read_1 <= 0;
+      count_beta_read <= 0;
+      count_f_read <= 0;
+      count_pi_read <= 0;
+      pos_pi_read_1 <= 0;
+      count_k_write <= 0;
+      count_e_write <= 0;
+      count_v_write <= 0;
     end else begin
-      case (controller_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
-          // Control Outputs
-          READY <= 1'b0;
+      READY <= 1'b0;
+      K_READ_OUT_I_ENABLE <= 1'b0;
+      K_READ_OUT_K_ENABLE <= 1'b0;
+      BETA_READ_OUT_ENABLE <= 1'b0;
+      F_READ_OUT_ENABLE <= 1'b0;
+      PI_READ_OUT_I_ENABLE <= 1'b0;
+      PI_READ_OUT_P_ENABLE <= 1'b0;
+      K_WRITE_OUT_K_ENABLE <= 1'b0;
+      E_WRITE_OUT_K_ENABLE <= 1'b0;
+      V_WRITE_OUT_K_ENABLE <= 1'b0;
+      R_OUT_I_ENABLE <= 1'b0;
+      R_OUT_K_ENABLE <= 1'b0;
+      case (state)
 
+        STARTER_STATE: begin
           if (START == 1'b1) begin
-            // Control Internal
-            start_precedence_weighting <= 1'b1;
-
-            // FSM Control
-            controller_ctrl_fsm_int    <= PRECEDENCE_WEIGHTING_STATE;
-          end else begin
-            // Control Internal
-            start_precedence_weighting <= 1'b0;
+            len_r <= SIZE_R_IN;
+            len_n <= SIZE_N_IN;
+            len_w <= SIZE_W_IN;
+            idx_g <= 0;
+            idx_i <= 0;
+            idx_j <= 0;
+            idx_k <= 0;
+            if (len_r != SIZE_R_IN || len_n != SIZE_N_IN || len_w != SIZE_W_IN) begin
+              initialized <= 1'b0;
+            end
+            if (SIZE_R_IN == 0 || SIZE_N_IN == 0 || SIZE_W_IN == 0) begin
+              READY <= 1'b1;
+            end else begin
+              count_k_read <= 0;
+              pos_k_read_1 <= 0;
+              K_READ_OUT_I_ENABLE <= 1'b1;
+              K_READ_OUT_K_ENABLE <= 1'b1;
+              count_beta_read <= 0;
+              BETA_READ_OUT_ENABLE <= 1'b1;
+              count_f_read <= 0;
+              F_READ_OUT_ENABLE <= 1'b1;
+              count_pi_read <= 0;
+              pos_pi_read_1 <= 0;
+              PI_READ_OUT_I_ENABLE <= 1'b1;
+              PI_READ_OUT_P_ENABLE <= 1'b1;
+              count_k_write <= 0;
+              K_WRITE_OUT_K_ENABLE <= 1'b1;
+              count_e_write <= 0;
+              E_WRITE_OUT_K_ENABLE <= 1'b1;
+              count_v_write <= 0;
+              V_WRITE_OUT_K_ENABLE <= 1'b1;
+              beta_write_buf <= BETA_WRITE_IN;
+              ga_write_buf <= GA_WRITE_IN;
+              gw_write_buf <= GW_WRITE_IN;
+              state <= INPUT_STATE;
+            end
           end
         end
 
-        PRECEDENCE_WEIGHTING_STATE: begin  // STEP 1
-
-          // p(t;j) = (1 - summation(w(t;j))[i in 1 to N])·p(t-1;j) + w(t;j)
-          // p(t=0) = 0
+        INPUT_STATE: begin
+          if (count_k_read < len_r*len_w && K_READ_IN_K_ENABLE == 1'b1 && (K_READ_IN_I_ENABLE == 1'b1 || pos_k_read_1 != 0)) begin
+            k_read_buf[count_k_read] <= K_READ_IN;
+            count_k_read <= count_k_read + 1;
+            if (count_k_read + 1 < len_r*len_w) begin
+              if (pos_k_read_1 + 1 == len_w) begin
+                K_READ_OUT_I_ENABLE <= 1'b1;
+              end
+              K_READ_OUT_K_ENABLE <= 1'b1;
+            end
+            if (pos_k_read_1 + 1 == len_w) begin
+              pos_k_read_1 <= 0;
+            end else begin
+              pos_k_read_1 <= pos_k_read_1 + 1;
+            end
+          end
+          if (count_beta_read < len_r && BETA_READ_IN_ENABLE == 1'b1) begin
+            beta_read_buf[count_beta_read] <= BETA_READ_IN;
+            count_beta_read <= count_beta_read + 1;
+            if (count_beta_read + 1 < len_r) begin
+              BETA_READ_OUT_ENABLE <= 1'b1;
+            end
+          end
+          if (count_f_read < len_r && F_READ_IN_ENABLE == 1'b1) begin
+            f_read_buf[count_f_read] <= F_READ_IN;
+            count_f_read <= count_f_read + 1;
+            if (count_f_read + 1 < len_r) begin
+              F_READ_OUT_ENABLE <= 1'b1;
+            end
+          end
+          if (count_pi_read < len_r*3 && PI_READ_IN_P_ENABLE == 1'b1 && (PI_READ_IN_I_ENABLE == 1'b1 || pos_pi_read_1 != 0)) begin
+            pi_read_buf[count_pi_read] <= PI_READ_IN;
+            count_pi_read <= count_pi_read + 1;
+            if (count_pi_read + 1 < len_r*3) begin
+              if (pos_pi_read_1 + 1 == 3) begin
+                PI_READ_OUT_I_ENABLE <= 1'b1;
+              end
+              PI_READ_OUT_P_ENABLE <= 1'b1;
+            end
+            if (pos_pi_read_1 + 1 == 3) begin
+              pos_pi_read_1 <= 0;
+            end else begin
+              pos_pi_read_1 <= pos_pi_read_1 + 1;
+            end
+          end
+          if (count_k_write < len_w && K_WRITE_IN_K_ENABLE == 1'b1) begin
+            k_write_buf[count_k_write] <= K_WRITE_IN;
+            count_k_write <= count_k_write + 1;
+            if (count_k_write + 1 < len_w) begin
+              K_WRITE_OUT_K_ENABLE <= 1'b1;
+            end
+          end
+          if (count_e_write < len_w && E_WRITE_IN_K_ENABLE == 1'b1) begin
+            e_write_buf[count_e_write] <= E_WRITE_IN;
+            count_e_write <= count_e_write + 1;
+            if (count_e_write + 1 < len_w) begin
+              E_WRITE_OUT_K_ENABLE <= 1'b1;
+            end
+          end
+          if (count_v_write < len_w && V_WRITE_IN_K_ENABLE == 1'b1) begin
+            v_write_buf[count_v_write] <= V_WRITE_IN;
+            count_v_write <= count_v_write + 1;
+            if (count_v_write + 1 < len_w) begin
+              V_WRITE_OUT_K_ENABLE <= 1'b1;
+            end
+          end
+          if (count_k_read == len_r*len_w && count_beta_read == len_r && count_f_read == len_r && count_pi_read == len_r*3 && count_k_write == len_w && count_e_write == len_w && count_v_write == len_w) begin
+            state <= INIT_MEMORY_STATE;
+          end
         end
 
-        TEMPORAL_LINK_MATRIX_STATE: begin  // STEP 2
-
-          // L(t)[g;j] = (1 - w(t;j)[i] - w(t;j)[j])·L(t-1)[g;j] + w(t;j)[i]·p(t-1;j)[j]
-          // L(t=0)[g,j] = 0
+        INIT_MEMORY_STATE: begin
+          if (initialized == 1'b0) begin
+            memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)] <= ZERO_DATA;
+          end
+          if (idx_k + 1 == len_w) begin
+            idx_k <= 0;
+            if (idx_j + 1 == len_n) begin
+              idx_j <= 0;
+              state <= INIT_LINKS_STATE;
+            end else begin
+              idx_j <= idx_j + 1;
+            end
+          end else begin
+            idx_k <= idx_k + 1;
+          end
         end
 
-        BACKWARD_FORWARD_WEIGHTING_STATE: begin  // STEP 3
-
-          // b(t;i;j) = transpose(L(t;g;j))·w(t-1;i;j)
-
-          // f(t;i;j) = L(t;g;j)·w(t-1;i;j)
+        INIT_LINKS_STATE: begin
+          if (initialized == 1'b0) begin
+            link_buf[int'(idx_j)*int'(len_n) + int'(idx_g)] <= ZERO_DATA;
+          end
+          if (idx_g + 1 == len_n) begin
+            idx_g <= 0;
+            if (idx_j + 1 == len_n) begin
+              idx_j <= 0;
+              state <= INIT_USAGE_STATE;
+            end else begin
+              idx_j <= idx_j + 1;
+            end
+          end else begin
+            idx_g <= idx_g + 1;
+          end
         end
 
-        MEMORY_RETENTION_VECTOR_STATE: begin  // STEP 4
-
-          // psi(t;j) = multiplication(1 - f(t;i)·w(t-1;i;j))[i in 1 to R]
+        INIT_USAGE_STATE: begin
+          if (initialized == 1'b0) begin
+            u_buf[idx_j] <= ZERO_DATA;
+            write_buf[idx_j] <= ZERO_DATA;
+            precedence_buf[idx_j] <= ZERO_DATA;
+          end
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= INIT_READ_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
         end
 
-        USAGE_VECTOR_STATE: begin  // STEP 5
-
-          // u(t;j) = (u(t-1;j) + w(t-1;j) - u(t-1;j) o w(t-1;j)) o psi(t;j)
+        INIT_READ_STATE: begin
+          if (initialized == 1'b0) begin
+            read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= ZERO_DATA;
+          end
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= USAGE_START_STATE;
+            end else begin
+              idx_i <= idx_i + 1;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+          end
         end
 
-        ALLOCATION_WEIGHTING_STATE: begin  // STEP 6
-
-          // a(t)[phi(t)[j]] = (1 - u(t)[phi(t)[j]])·multiplication(u(t)[phi(t)[j]])[i in 1 to j-1]
+        USAGE_START_STATE: begin
+          // Retain usage according to the previous read and write weights.
+          retention <= ONE_DATA;
+          state <= USAGE_RETAIN_STATE;
         end
 
-        READ_WRITE_CONTENT_WEIGHTING_STATE: begin  // STEP 7
-
-          // c(t;i;j) = C(M(t-1;j;k),k(t;i;k),beta(t;i))
-
-          // c(t;j) = C(M(t-1;j;k),k(t;k),beta(t))
+        USAGE_RETAIN_STATE: begin
+          retention <= fp_mul(retention, fp_sub(ONE_DATA, fp_mul(f_read_buf[idx_i], read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])));
+          if (idx_i + 1 == len_r) begin
+            idx_i <= 0;
+            state <= USAGE_UPDATE_STATE;
+          end else begin
+            idx_i <= idx_i + 1;
+          end
         end
 
-        READ_WRITE_WEIGHTING_STATE: begin  // STEP 8
-
-          // w(t;i,j) = pi(t;i)[1]·b(t;i;j) + pi(t;i)[2]·c(t;i,j) + pi(t;i)[3]·f(t;i;j)
-
-          // w(t;j) = gw(t)·(ga(t)·a(t;j) + (1 - ga(t))·c(t;j))
+        USAGE_UPDATE_STATE: begin
+          u_buf[idx_j] <= fp_mul(fp_sub(fp_add(u_buf[idx_j], write_buf[idx_j]), fp_mul(u_buf[idx_j], write_buf[idx_j])), retention);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= ALLOCATION_START_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= USAGE_START_STATE;
+          end
         end
 
-        MEMORY_MATRIX_STATE: begin  // STEP 9
-
-          // M(t;j;k) = M(t-1;j;k) o (E - w(t;j)·transpose(e(t;k))) + w(t;j)·transpose(v(t;k))
+        ALLOCATION_START_STATE: begin
+          // Multiply preceding usages directly, with stable tie breaking.
+          product_int <= ONE_DATA;
+          state <= ALLOCATION_PRODUCT_STATE;
         end
 
-        READ_VECTORS_STATE: begin  // STEP 10
+        ALLOCATION_PRODUCT_STATE: begin
+          if (fp_less(u_buf[idx_k], u_buf[idx_j]) || (u_buf[idx_k] == u_buf[idx_j] && idx_k < idx_j)) begin
+            product_int <= fp_mul(product_int, u_buf[idx_k]);
+          end
+          if (idx_k + 1 == len_n) begin
+            idx_k <= 0;
+            state <= ALLOCATION_STORE_STATE;
+          end else begin
+            idx_k <= idx_k + 1;
+          end
+        end
 
-          // r(t;i;k) = transpose(M(t;j;k))·w(t;i;j)
+        ALLOCATION_STORE_STATE: begin
+          alloc_buf[idx_j] <= fp_mul(fp_sub(ONE_DATA, u_buf[idx_j]), product_int);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_START_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= ALLOCATION_START_STATE;
+          end
         end
-        default: begin
-          // FSM Control
-          controller_ctrl_fsm_int <= STARTER_STATE;
+
+        WRITE_START_STATE: begin
+          // Content score = strength times cosine similarity.
+          write_dot <= ZERO_DATA;
+          write_square <= ZERO_DATA;
+          write_norm <= ZERO_DATA;
+          state <= WRITE_COSINE_STATE;
         end
+
+        WRITE_COSINE_STATE: begin
+          write_dot <= fp_add(write_dot, fp_mul(k_write_buf[idx_k], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          write_square <= fp_add(write_square, fp_mul(k_write_buf[idx_k], k_write_buf[idx_k]));
+          write_norm <= fp_add(write_norm, fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          if (idx_k + 1 == len_w) begin
+            idx_k <= 0;
+            state <= WRITE_STORE_STATE;
+          end else begin
+            idx_k <= idx_k + 1;
+          end
+        end
+
+        WRITE_STORE_STATE: begin
+          write_score[idx_j] <= fp_mul(beta_write_buf, fp_div(write_dot, fp_sqrt(fp_mul(write_square, write_norm))));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_FIRST_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= WRITE_START_STATE;
+          end
+        end
+
+        WRITE_FIRST_STATE: begin
+          write_max <= write_score[0];
+          write_total <= ZERO_DATA;
+          state <= WRITE_MAXIMUM_STATE;
+        end
+
+        WRITE_MAXIMUM_STATE: begin
+          if (fp_less(write_max, write_score[idx_j])) begin
+            write_max <= write_score[idx_j];
+          end
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_EXPONENT_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        WRITE_EXPONENT_STATE: begin
+          write_score[idx_j] <= exp_negative(fp_sub(write_max, write_score[idx_j]));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_SUM_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        WRITE_SUM_STATE: begin
+          write_total <= fp_add(write_total, write_score[idx_j]);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_DIVIDE_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        WRITE_DIVIDE_STATE: begin
+          write_content_buf[idx_j] <= fp_div(write_score[idx_j], write_total);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_WEIGHT_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        WRITE_WEIGHT_STATE: begin
+          write_buf[idx_j] <= fp_mul(gw_write_buf, fp_add(fp_mul(ga_write_buf, alloc_buf[idx_j]), fp_mul(fp_sub(ONE_DATA, ga_write_buf), write_content_buf[idx_j])));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= WRITE_MEMORY_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        WRITE_MEMORY_STATE: begin
+          memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)] <= fp_add(fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], fp_sub(ONE_DATA, fp_mul(write_buf[idx_j], e_write_buf[idx_k]))), fp_mul(write_buf[idx_j], v_write_buf[idx_k]));
+          if (idx_k + 1 == len_w) begin
+            idx_k <= 0;
+            if (idx_j + 1 == len_n) begin
+              idx_j <= 0;
+              state <= LINKS_STATE;
+            end else begin
+              idx_j <= idx_j + 1;
+            end
+          end else begin
+            idx_k <= idx_k + 1;
+          end
+        end
+
+        LINKS_STATE: begin
+          // Use the previous precedence vector, then advance it.
+          if (idx_g == idx_j) begin
+            link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)] <= ZERO_DATA;
+          end else begin
+            link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)] <= fp_add(fp_mul(fp_sub(fp_sub(ONE_DATA, write_buf[idx_g]), write_buf[idx_j]), link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)]), fp_mul(write_buf[idx_g], precedence_buf[idx_j]));
+          end
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_g + 1 == len_n) begin
+              idx_g <= 0;
+              state <= CLEAR_STATE;
+            end else begin
+              idx_g <= idx_g + 1;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        CLEAR_STATE: begin
+          write_total <= ZERO_DATA;
+          state <= SUM_STATE;
+        end
+
+        SUM_STATE: begin
+          write_total <= fp_add(write_total, write_buf[idx_j]);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= PRECEDENCE_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        PRECEDENCE_STATE: begin
+          precedence_buf[idx_j] <= fp_add(fp_mul(fp_sub(ONE_DATA, write_total), precedence_buf[idx_j]), write_buf[idx_j]);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= FORWARD_START_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        FORWARD_START_STATE: begin
+          acc_forward <= ZERO_DATA;
+          state <= FORWARD_SUM_STATE;
+        end
+
+        FORWARD_SUM_STATE: begin
+          acc_forward <= fp_add(acc_forward, fp_mul(link_buf[int'(idx_j)*int'(len_n) + int'(idx_g)], read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]));
+          if (idx_g + 1 == len_n) begin
+            idx_g <= 0;
+            state <= FORWARD_STORE_STATE;
+          end else begin
+            idx_g <= idx_g + 1;
+          end
+        end
+
+        FORWARD_STORE_STATE: begin
+          forward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= acc_forward;
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= BACKWARD_START_STATE;
+            end else begin
+              idx_i <= idx_i + 1;
+              state <= FORWARD_START_STATE;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= FORWARD_START_STATE;
+          end
+        end
+
+        BACKWARD_START_STATE: begin
+          acc_backward <= ZERO_DATA;
+          state <= BACKWARD_SUM_STATE;
+        end
+
+        BACKWARD_SUM_STATE: begin
+          acc_backward <= fp_add(acc_backward, fp_mul(link_buf[int'(idx_g)*int'(len_n) + int'(idx_j)], read_buf[int'(idx_i)*int'(len_n) + int'(idx_g)]));
+          if (idx_g + 1 == len_n) begin
+            idx_g <= 0;
+            state <= BACKWARD_STORE_STATE;
+          end else begin
+            idx_g <= idx_g + 1;
+          end
+        end
+
+        BACKWARD_STORE_STATE: begin
+          backward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= acc_backward;
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= READ_START_STATE;
+            end else begin
+              idx_i <= idx_i + 1;
+              state <= BACKWARD_START_STATE;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= BACKWARD_START_STATE;
+          end
+        end
+
+        READ_START_STATE: begin
+          // Content score = strength times cosine similarity.
+          read_dot <= ZERO_DATA;
+          read_square <= ZERO_DATA;
+          read_norm <= ZERO_DATA;
+          state <= READ_COSINE_STATE;
+        end
+
+        READ_COSINE_STATE: begin
+          read_dot <= fp_add(read_dot, fp_mul(k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          read_square <= fp_add(read_square, fp_mul(k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)], k_read_buf[int'(idx_i)*int'(len_w) + int'(idx_k)]));
+          read_norm <= fp_add(read_norm, fp_mul(memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          if (idx_k + 1 == len_w) begin
+            idx_k <= 0;
+            state <= READ_STORE_STATE;
+          end else begin
+            idx_k <= idx_k + 1;
+          end
+        end
+
+        READ_STORE_STATE: begin
+          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= fp_mul(beta_read_buf[idx_i], fp_div(read_dot, fp_sqrt(fp_mul(read_square, read_norm))));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= READ_SOFTMAX_FIRST_STATE;
+            end else begin
+              idx_i <= idx_i + 1;
+              state <= READ_START_STATE;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+            state <= READ_START_STATE;
+          end
+        end
+
+        READ_SOFTMAX_FIRST_STATE: begin
+          read_max <= read_score[(int'(idx_i)*int'(len_n) + 0)];
+          read_total <= ZERO_DATA;
+          state <= READ_SOFTMAX_MAXIMUM_STATE;
+        end
+
+        READ_SOFTMAX_MAXIMUM_STATE: begin
+          if (fp_less(read_max, read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))])) begin
+            read_max <= read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))];
+          end
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= READ_SOFTMAX_EXPONENT_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        READ_SOFTMAX_EXPONENT_STATE: begin
+          read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))] <= exp_negative(fp_sub(read_max, read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= READ_SOFTMAX_SUM_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        READ_SOFTMAX_SUM_STATE: begin
+          read_total <= fp_add(read_total, read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))]);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= READ_SOFTMAX_DIVIDE_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        READ_SOFTMAX_DIVIDE_STATE: begin
+          read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= fp_div(read_score[(int'(idx_i)*int'(len_n) + int'(idx_j))], read_total);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= READ_SOFTMAX_NEXT_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        READ_SOFTMAX_NEXT_STATE: begin
+          if (idx_i + 1 == len_r) begin
+            idx_i <= 0;
+            state <= READ_WEIGHT_STATE;
+          end else begin
+            idx_i <= idx_i + 1;
+            state <= READ_SOFTMAX_FIRST_STATE;
+          end
+        end
+
+        READ_WEIGHT_STATE: begin
+          read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)] <= fp_add(fp_add(fp_mul(pi_read_buf[int'(idx_i)*3 + 0], backward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]), fp_mul(pi_read_buf[int'(idx_i)*3 + 1], read_content_buf[int'(idx_i)*int'(len_n) + int'(idx_j)])), fp_mul(pi_read_buf[int'(idx_i)*3 + 2], forward_buf[int'(idx_i)*int'(len_n) + int'(idx_j)]));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= COMMIT_STATE;
+            end else begin
+              idx_i <= idx_i + 1;
+            end
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        COMMIT_STATE: begin
+          initialized <= 1'b1;
+          state <= READOUT_START_STATE;
+        end
+
+        READOUT_START_STATE: begin
+          acc_readout <= ZERO_DATA;
+          state <= READOUT_SUM_STATE;
+        end
+
+        READOUT_SUM_STATE: begin
+          acc_readout <= fp_add(acc_readout, fp_mul(read_buf[int'(idx_i)*int'(len_n) + int'(idx_j)], memory_buf[int'(idx_j)*int'(len_w) + int'(idx_k)]));
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= READOUT_STORE_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
+        end
+
+        READOUT_STORE_STATE: begin
+          R_OUT <= acc_readout;
+          if (idx_k == 0) begin
+            R_OUT_I_ENABLE <= 1'b1;
+          end
+          R_OUT_K_ENABLE <= 1'b1;
+          if (idx_k + 1 == len_w) begin
+            idx_k <= 0;
+            if (idx_i + 1 == len_r) begin
+              idx_i <= 0;
+              state <= STARTER_STATE;
+              READY <= 1'b1;
+            end else begin
+              idx_i <= idx_i + 1;
+              state <= READOUT_START_STATE;
+            end
+          end else begin
+            idx_k <= idx_k + 1;
+            state <= READOUT_START_STATE;
+          end
+        end
+
+        default: state <= STARTER_STATE;
       endcase
     end
   end
-
-  // ALLOCATION WEIGHTING
-  model_allocation_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) allocation_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_allocation_weighting),
-    .READY(ready_allocation_weighting),
-
-    .U_IN_ENABLE(u_in_enable_allocation_weighting),
-
-    .U_OUT_ENABLE(u_out_enable_allocation_weighting),
-
-    .A_OUT_ENABLE(a_out_enable_allocation_weighting),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_allocation_weighting),
-
-    .U_IN(u_in_allocation_weighting),
-
-    .A_OUT(a_out_allocation_weighting)
-  );
-
-  // BACKWARD WEIGHTING
-  model_backward_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) backward_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_backward_weighting),
-    .READY(ready_backward_weighting),
-
-    .L_IN_G_ENABLE(l_in_g_enable_backward_weighting),
-    .L_IN_J_ENABLE(l_in_j_enable_backward_weighting),
-
-    .W_IN_I_ENABLE(w_in_i_enable_backward_weighting),
-    .W_IN_J_ENABLE(w_in_j_enable_backward_weighting),
-
-    .W_OUT_I_ENABLE(b_i_enable_backward_weighting),
-    .W_OUT_J_ENABLE(b_j_enable_backward_weighting),
-
-    .B_OUT_I_ENABLE(b_out_i_enable_backward_weighting),
-    .B_OUT_J_ENABLE(b_out_j_enable_backward_weighting),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_backward_weighting),
-    .SIZE_N_IN(size_n_in_backward_weighting),
-
-    .L_IN(l_in_backward_weighting),
-
-    .W_IN(w_in_backward_weighting),
-
-    .B_OUT(b_out_backward_weighting)
-  );
-
-  // FORWARD WEIGHTING
-  model_forward_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) forward_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_forward_weighting),
-    .READY(ready_forward_weighting),
-
-    .L_IN_G_ENABLE(l_in_g_enable_forward_weighting),
-    .L_IN_J_ENABLE(l_in_j_enable_forward_weighting),
-
-    .W_IN_I_ENABLE(w_in_i_enable_forward_weighting),
-    .W_IN_J_ENABLE(w_in_j_enable_forward_weighting),
-
-    .F_I_ENABLE(f_i_enable_forward_weighting),
-    .F_J_ENABLE(f_j_enable_forward_weighting),
-
-    .F_OUT_I_ENABLE(f_out_i_enable_forward_weighting),
-    .F_OUT_J_ENABLE(f_out_j_enable_forward_weighting),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_forward_weighting),
-    .SIZE_N_IN(size_n_in_forward_weighting),
-    .L_IN     (l_in_forward_weighting),
-    .W_IN     (w_in_forward_weighting),
-    .F_OUT    (f_out_forward_weighting)
-  );
-
-  // MEMORY MATRIX
-  model_memory_matrix #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) memory_matrix (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_memory_matrix),
-    .READY(ready_memory_matrix),
-
-    .M_IN_J_ENABLE(m_in_j_enable_memory_matrix),
-    .M_IN_K_ENABLE(m_in_k_enable_memory_matrix),
-
-    .W_IN_J_ENABLE(w_in_j_enable_memory_matrix),
-    .V_IN_K_ENABLE(v_in_k_enable_memory_matrix),
-    .E_IN_K_ENABLE(e_in_k_enable_memory_matrix),
-
-    .W_OUT_J_ENABLE(w_out_j_enable_memory_matrix),
-    .V_OUT_K_ENABLE(v_out_k_enable_memory_matrix),
-    .E_OUT_K_ENABLE(e_out_k_enable_memory_matrix),
-
-    .M_OUT_J_ENABLE(m_out_j_enable_memory_matrix),
-    .M_OUT_K_ENABLE(m_out_k_enable_memory_matrix),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_memory_matrix),
-    .SIZE_W_IN(size_w_in_memory_matrix),
-
-    .M_IN(m_in_memory_matrix),
-
-    .W_IN(w_in_memory_matrix),
-    .V_IN(v_in_memory_matrix),
-    .E_IN(e_in_memory_matrix),
-
-    .M_OUT(m_out_memory_matrix)
-  );
-
-  // MEMORY RETENTION VECTOR
-  model_memory_retention_vector #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) memory_retention_vector (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_memory_retention_vector),
-    .READY(ready_memory_retention_vector),
-
-    .F_IN_ENABLE(f_in_enable_memory_retention_vector),
-
-    .F_OUT_ENABLE(f_out_enable_memory_retention_vector),
-
-    .W_IN_I_ENABLE(w_in_i_enable_memory_retention_vector),
-    .W_IN_J_ENABLE(w_in_j_enable_memory_retention_vector),
-
-    .W_OUT_I_ENABLE(w_out_i_enable_memory_retention_vector),
-    .W_OUT_J_ENABLE(w_out_j_enable_memory_retention_vector),
-
-    .PSI_OUT_ENABLE(psi_out_enable_memory_retention_vector),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_memory_retention_vector),
-    .SIZE_N_IN(size_n_in_memory_retention_vector),
-
-    .F_IN(f_in_memory_retention_vector),
-    .W_IN(w_in_memory_retention_vector),
-
-    .PSI_OUT(psi_out_memory_retention_vector)
-  );
-
-  // PRECEDENCE WEIGHTING
-  model_precedence_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) precedence_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_precedence_weighting),
-    .READY(ready_precedence_weighting),
-
-    .W_IN_ENABLE(w_in_enable_precedence_weighting),
-    .P_IN_ENABLE(p_in_enable_precedence_weighting),
-
-    .W_OUT_ENABLE(w_out_enable_precedence_weighting),
-    .P_OUT_ENABLE(p_out_enable_precedence_weighting),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_precedence_weighting),
-    .SIZE_N_IN(size_n_in_precedence_weighting),
-
-    .W_IN(w_in_precedence_weighting),
-    .P_IN(p_in_precedence_weighting),
-
-    .P_OUT(p_out_precedence_weighting)
-  );
-
-  // READ CONTENT WEIGHTING
-  model_read_content_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_content_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_read_content_weighting),
-    .READY(ready_read_content_weighting),
-
-    .K_IN_ENABLE(k_in_enable_read_content_weighting),
-
-    .K_OUT_ENABLE(k_out_enable_read_content_weighting),
-
-    .M_IN_J_ENABLE(m_in_j_enable_read_content_weighting),
-    .M_IN_K_ENABLE(m_in_k_enable_read_content_weighting),
-
-    .M_OUT_J_ENABLE(m_out_j_enable_read_content_weighting),
-    .M_OUT_K_ENABLE(m_out_k_enable_read_content_weighting),
-
-    .C_OUT_ENABLE(c_out_enable_read_content_weighting),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_read_content_weighting),
-    .SIZE_W_IN(size_w_in_read_content_weighting),
-
-    .K_IN   (k_in_read_content_weighting),
-    .M_IN   (m_in_read_content_weighting),
-    .BETA_IN(beta_in_read_content_weighting),
-
-    .C_OUT(c_out_read_content_weighting)
-  );
-
-  // READ VECTORS
-  model_read_vectors #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_vectors (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_read_vectors),
-    .READY(ready_read_vectors),
-
-    .M_IN_J_ENABLE(m_in_j_enable_read_vectors),
-    .M_IN_K_ENABLE(m_in_k_enable_read_vectors),
-
-    .M_OUT_J_ENABLE(m_out_j_enable_read_vectors),
-    .M_OUT_K_ENABLE(m_out_k_enable_read_vectors),
-
-    .W_IN_I_ENABLE(w_in_i_enable_read_vectors),
-    .W_IN_J_ENABLE(w_in_j_enable_read_vectors),
-
-    .W_OUT_I_ENABLE(w_out_i_enable_read_vectors),
-    .W_OUT_J_ENABLE(w_out_j_enable_read_vectors),
-
-    .R_OUT_I_ENABLE(r_out_i_enable_read_vectors),
-    .R_OUT_K_ENABLE(r_out_k_enable_read_vectors),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_read_vectors),
-    .SIZE_N_IN(size_n_in_read_vectors),
-    .SIZE_W_IN(size_w_in_read_vectors),
-
-    .M_IN(m_in_read_vectors),
-    .W_IN(w_in_read_vectors),
-
-    .R_OUT(r_out_read_vectors)
-  );
-
-  // READ WEIGHTING
-  model_read_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) read_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_read_weighting),
-    .READY(ready_read_weighting),
-
-    .PI_IN_I_ENABLE(pi_in_i_enable_read_weighting),
-    .PI_IN_P_ENABLE(pi_in_p_enable_read_weighting),
-
-    .PI_OUT_I_ENABLE(pi_out_i_enable_read_weighting),
-    .PI_OUT_P_ENABLE(pi_out_p_enable_read_weighting),
-
-    .B_IN_I_ENABLE(b_in_i_enable_read_weighting),
-    .B_IN_J_ENABLE(b_in_j_enable_read_weighting),
-
-    .B_OUT_I_ENABLE(b_out_i_enable_read_weighting),
-    .B_OUT_J_ENABLE(b_out_j_enable_read_weighting),
-
-    .C_IN_I_ENABLE(c_in_i_enable_read_weighting),
-    .C_IN_J_ENABLE(c_in_j_enable_read_weighting),
-
-    .C_OUT_I_ENABLE(c_out_i_enable_read_weighting),
-    .C_OUT_J_ENABLE(c_out_j_enable_read_weighting),
-
-    .F_IN_I_ENABLE(f_in_i_enable_read_weighting),
-    .F_IN_J_ENABLE(f_in_j_enable_read_weighting),
-
-    .F_OUT_I_ENABLE(f_out_i_enable_read_weighting),
-    .F_OUT_J_ENABLE(f_out_j_enable_read_weighting),
-
-    .W_OUT_I_ENABLE(w_out_i_enable_read_weighting),
-    .W_OUT_J_ENABLE(w_out_j_enable_read_weighting),
-
-    // DATA
-    .SIZE_R_IN(size_r_in_read_weighting),
-    .SIZE_N_IN(size_n_in_read_weighting),
-
-    .PI_IN(pi_in_read_weighting),
-
-    .B_IN(b_in_read_weighting),
-    .C_IN(c_in_read_weighting),
-    .F_IN(f_in_read_weighting),
-
-    .W_OUT(w_out_read_weighting)
-  );
-
-  // TEMPORAL LINK MATRIX
-  model_temporal_link_matrix #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) temporal_link_matrix (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_temporal_link_matrix),
-    .READY(ready_temporal_link_matrix),
-
-    .L_IN_G_ENABLE(l_in_g_enable_temporal_link_matrix),
-    .L_IN_J_ENABLE(l_in_j_enable_temporal_link_matrix),
-
-    .W_IN_ENABLE(w_in_enable_temporal_link_matrix),
-    .P_IN_ENABLE(p_in_enable_temporal_link_matrix),
-
-    .W_OUT_ENABLE(w_out_enable_temporal_link_matrix),
-    .P_OUT_ENABLE(p_out_enable_temporal_link_matrix),
-
-    .L_OUT_G_ENABLE(l_out_g_enable_temporal_link_matrix),
-    .L_OUT_J_ENABLE(l_out_j_enable_temporal_link_matrix),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_temporal_link_matrix),
-
-    .L_IN(l_in_temporal_link_matrix),
-    .W_IN(w_in_temporal_link_matrix),
-    .P_IN(p_in_temporal_link_matrix),
-
-    .L_OUT(l_out_temporal_link_matrix)
-  );
-
-  // USAGE VECTOR
-  model_usage_vector #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) usage_vector (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_usage_vector),
-    .READY(ready_usage_vector),
-
-    .U_IN_ENABLE  (u_in_enable_usage_vector),
-    .W_IN_ENABLE  (w_in_enable_usage_vector),
-    .PSI_IN_ENABLE(psi_in_enable_usage_vector),
-
-    .U_OUT_ENABLE  (u_out_enable_usage_vector),
-    .W_OUT_ENABLE  (w_out_enable_usage_vector),
-    .PSI_OUT_ENABLE(psi_out_enable_usage_vector),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_usage_vector),
-
-    .U_IN  (u_in_usage_vector),
-    .W_IN  (w_in_usage_vector),
-    .PSI_IN(psi_in_usage_vector),
-
-    .U_OUT(u_out_usage_vector)
-  );
-
-  // WRITE CONTENT WEIGHTING
-  model_write_content_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_content_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_content_weighting),
-    .READY(ready_write_content_weighting),
-
-    .K_IN_ENABLE(k_in_enable_write_content_weighting),
-
-    .K_OUT_ENABLE(k_out_enable_write_content_weighting),
-
-    .M_IN_J_ENABLE(m_in_j_enable_write_content_weighting),
-    .M_IN_K_ENABLE(m_in_k_enable_write_content_weighting),
-
-    .M_OUT_J_ENABLE(m_out_j_enable_write_content_weighting),
-    .M_OUT_K_ENABLE(m_out_k_enable_write_content_weighting),
-
-    .C_OUT_ENABLE(c_out_enable_write_content_weighting),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_write_content_weighting),
-    .SIZE_W_IN(size_w_in_write_content_weighting),
-
-    .K_IN   (k_in_write_content_weighting),
-    .M_IN   (m_in_write_content_weighting),
-    .BETA_IN(beta_in_write_content_weighting),
-
-    .C_OUT(c_out_content_weighting)
-  );
-
-  // WRITE WEIGHTING
-  model_write_weighting #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) write_weighting (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_write_weighting),
-    .READY(ready_write_weighting),
-
-    .A_IN_ENABLE(a_in_enable_write_weighting),
-    .C_IN_ENABLE(c_in_enable_write_weighting),
-
-    .A_OUT_ENABLE(a_out_enable_write_weighting),
-    .C_OUT_ENABLE(c_out_enable_write_weighting),
-
-    .W_OUT_ENABLE(w_out_enable_write_weighting),
-
-    // DATA
-    .SIZE_N_IN(size_n_in_write_weighting),
-
-    .A_IN(a_in_write_weighting),
-    .C_IN(c_in_write_weighting),
-
-    .GA_IN(ga_in_write_weighting),
-    .GW_IN(gw_in_write_weighting),
-
-    .W_OUT(w_out_write_weighting)
-  );
 
 endmodule

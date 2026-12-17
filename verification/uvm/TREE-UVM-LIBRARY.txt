@@ -1,5 +1,6 @@
 library
 ├── algebra
+│   ├── dnc_accelerator_algebra_uvm_testbench.sv
 │   ├── matrix
 │   │   ├── accelerator_matrix_convolution
 │   │   │   ├── accelerator_uvm_agent.sv
@@ -412,7 +413,57 @@ library
 │           ├── accelerator_uvm_sequence.sv
 │           ├── accelerator_uvm_testbench.sv
 │           └── accelerator_uvm_test.sv
+├── architecture
+│   ├── mpsoc
+│   │   ├── common
+│   │   │   └── dnc_accelerator_mpsoc_uvm_clock.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_mpsoc_ahb4_uvm_testbench.sv
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_mpsoc_apb4_uvm_testbench.sv
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_mpsoc_axi4_uvm_testbench.sv
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_mpsoc_bb_uvm_testbench.sv
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_mpsoc_tl_uvm_testbench.sv
+│   │       └── wb
+│   │           └── dnc_accelerator_mpsoc_wb_uvm_testbench.sv
+│   ├── pu
+│   │   ├── common
+│   │   │   └── dnc_accelerator_pu_uvm_clock.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_pu_ahb4_uvm_testbench.sv
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_pu_apb4_uvm_testbench.sv
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_pu_axi4_uvm_testbench.sv
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_pu_bb_uvm_testbench.sv
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_pu_tl_uvm_testbench.sv
+│   │       └── wb
+│   │           └── dnc_accelerator_pu_wb_uvm_testbench.sv
+│   └── soc
+│       ├── common
+│       │   └── dnc_accelerator_soc_uvm_clock.sv
+│       └── interface
+│           ├── ahb4
+│           │   └── dnc_accelerator_soc_ahb4_uvm_testbench.sv
+│           ├── apb4
+│           │   └── dnc_accelerator_soc_apb4_uvm_testbench.sv
+│           ├── axi4
+│           │   └── dnc_accelerator_soc_axi4_uvm_testbench.sv
+│           ├── bb
+│           │   └── dnc_accelerator_soc_bb_uvm_testbench.sv
+│           ├── tl
+│           │   └── dnc_accelerator_soc_tl_uvm_testbench.sv
+│           └── wb
+│               └── dnc_accelerator_soc_wb_uvm_testbench.sv
 ├── arithmetic
+│   ├── dnc_accelerator_arithmetic_uvm_testbench.sv
 │   ├── matrix
 │   │   ├── adder
 │   │   │   ├── accelerator_uvm_agent.sv
@@ -609,7 +660,9 @@ library
 │           ├── accelerator_uvm_sequence.sv
 │           ├── accelerator_uvm_testbench.sv
 │           └── accelerator_uvm_test.sv
+├── dnc_accelerator_uvm_pkg.sv
 ├── intelligence
+│   ├── dnc_accelerator_intelligence_uvm_testbench.sv
 │   ├── modeling
 │   │   ├── dnc
 │   │   │   ├── memory
@@ -1544,6 +1597,7 @@ library
 │                   ├── accelerator_uvm_testbench.sv
 │                   └── accelerator_uvm_test.sv
 └── math
+    ├── dnc_accelerator_math_uvm_testbench.sv
     ├── matrix
     │   ├── accelerator_matrix_deviation_function
     │   │   ├── accelerator_uvm_agent.sv
@@ -1692,4 +1746,4 @@ library
             ├── accelerator_uvm_testbench.sv
             └── accelerator_uvm_test.sv
 
-174 directories, 1518 files
+202 directories, 1544 files

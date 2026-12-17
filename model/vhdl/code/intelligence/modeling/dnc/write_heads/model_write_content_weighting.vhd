@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,14 +42,14 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.model_arithmetic_pkg.all;
-use work.model_math_pkg.all;
-use work.model_dnc_core_pkg.all;
+use work.model_arithmetic_vhdl_pkg.all;
+use work.model_math_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_write_content_weighting is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -85,118 +85,26 @@ entity model_write_content_weighting is
 end entity;
 
 architecture model_write_content_weighting_architecture of model_write_content_weighting is
-
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  -- VECTOR CONTENT BASED ADDRESSING
-  -- CONTROL
-  signal start_vector_content_based_addressing : std_logic;
-  signal ready_vector_content_based_addressing : std_logic;
-
-  signal k_in_enable_vector_content_based_addressing : std_logic;
-
-  signal k_out_enable_vector_content_based_addressing : std_logic;
-
-  signal m_in_i_enable_vector_content_based_addressing : std_logic;
-  signal m_in_j_enable_vector_content_based_addressing : std_logic;
-
-  signal m_out_i_enable_vector_content_based_addressing : std_logic;
-  signal m_out_j_enable_vector_content_based_addressing : std_logic;
-
-  signal c_out_enable_vector_content_based_addressing : std_logic;
-
-  -- DATA
-  signal size_i_in_vector_content_based_addressing : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_j_in_vector_content_based_addressing : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal k_in_vector_content_based_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal m_in_vector_content_based_addressing    : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal beta_in_vector_content_based_addressing : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  signal c_out_vector_content_based_addressing : std_logic_vector(DATA_SIZE-1 downto 0);
-
 begin
-
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- c(t;j) = C(M(t-1;j;k),k(t;k),beta(t))
-
-  -- ASSIGNATIONS
-  -- CONTROL
-  start_vector_content_based_addressing <= START;
-
-  READY <= ready_vector_content_based_addressing;
-
-  k_in_enable_vector_content_based_addressing <= K_IN_ENABLE;
-
-  K_OUT_ENABLE <= k_out_enable_vector_content_based_addressing;
-
-  m_in_i_enable_vector_content_based_addressing <= M_IN_J_ENABLE;
-  m_in_j_enable_vector_content_based_addressing <= M_IN_K_ENABLE;
-
-  M_OUT_J_ENABLE <= m_out_i_enable_vector_content_based_addressing;
-  M_OUT_K_ENABLE <= m_out_j_enable_vector_content_based_addressing;
-
-  C_OUT_ENABLE <= c_out_enable_vector_content_based_addressing;
-
-  -- DATA
-  size_i_in_vector_content_based_addressing <= SIZE_N_IN;
-  size_j_in_vector_content_based_addressing <= SIZE_N_IN;
-
-  k_in_vector_content_based_addressing    <= K_IN;
-  m_in_vector_content_based_addressing    <= M_IN;
-  beta_in_vector_content_based_addressing <= BETA_IN;
-
-  C_OUT <= c_out_vector_content_based_addressing;
-
-  -- VECTOR CONTENT BASED ADDRESSING
-  content_based_addressing : model_content_based_addressing
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
+  content : model_content_based_addressing
+    generic map (DATA_SIZE => DATA_SIZE, CONTROL_SIZE => CONTROL_SIZE)
     port map (
-      -- GLOBAL
       CLK => CLK,
       RST => RST,
-
-      -- CONTROL
-      START => start_vector_content_based_addressing,
-      READY => ready_vector_content_based_addressing,
-
-      K_IN_ENABLE => k_in_enable_vector_content_based_addressing,
-
-      K_OUT_ENABLE => k_out_enable_vector_content_based_addressing,
-
-      M_IN_I_ENABLE => m_in_i_enable_vector_content_based_addressing,
-      M_IN_J_ENABLE => m_in_j_enable_vector_content_based_addressing,
-
-      M_OUT_I_ENABLE => m_out_i_enable_vector_content_based_addressing,
-      M_OUT_J_ENABLE => m_out_j_enable_vector_content_based_addressing,
-
-      C_OUT_ENABLE => c_out_enable_vector_content_based_addressing,
-
-      -- DATA
-      SIZE_I_IN => size_i_in_vector_content_based_addressing,
-      SIZE_J_IN => size_j_in_vector_content_based_addressing,
-
-      K_IN    => k_in_vector_content_based_addressing,
-      M_IN    => m_in_vector_content_based_addressing,
-      BETA_IN => beta_in_vector_content_based_addressing,
-
-      C_OUT => c_out_vector_content_based_addressing
+      START => START,
+      READY => READY,
+      K_IN_ENABLE => K_IN_ENABLE,
+      K_OUT_ENABLE => K_OUT_ENABLE,
+      M_IN_I_ENABLE => M_IN_J_ENABLE,
+      M_IN_J_ENABLE => M_IN_K_ENABLE,
+      M_OUT_I_ENABLE => M_OUT_J_ENABLE,
+      M_OUT_J_ENABLE => M_OUT_K_ENABLE,
+      C_OUT_ENABLE => C_OUT_ENABLE,
+      SIZE_I_IN => SIZE_N_IN,
+      SIZE_J_IN => SIZE_W_IN,
+      K_IN => K_IN,
+      M_IN => M_IN,
+      BETA_IN => BETA_IN,
+      C_OUT => C_OUT
       );
-
 end architecture;

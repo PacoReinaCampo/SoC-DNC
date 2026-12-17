@@ -1,0 +1,16 @@
+../../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/pkg/model_dnc_core_verilog_pkg.sv
+../../../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/memory/model_addressing.sv
+../../../../../../../../../model/verilog/code/intelligence/modeling/dnc/top/model_top.sv
+../../../../../../../../../model/verilog/code/architecture/pu/common/model_pu.sv
+../../../../../../../../../model/verilog/code/architecture/pu/interface/tl/model_pu_tl.sv
+../../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../../../validation/tasks/verilog/application/architecture/pu/common/dnc_model_pu_steps.sv
+../../../../../../../../../validation/tasks/verilog/application/architecture/pu/interface/tl/dnc_model_pu_tl_design.sv
+../../../../../../../../../validation/classes/library/dnc_model_classes_pkg.sv
+../../../../../../../../../validation/classes/application/architecture/pu/common/dnc_model_pu_classes_monitor.sv
+../../../../../../../../../validation/classes/application/architecture/pu/interface/tl/dnc_model_pu_tl_classes_design.sv
+../../../../../../../../../validation/classes/library/architecture/pu/common/dnc_model_pu_classes_clock.sv
+../../../../../../../../../validation/classes/library/architecture/pu/interface/tl/dnc_model_pu_tl_classes_testbench.sv

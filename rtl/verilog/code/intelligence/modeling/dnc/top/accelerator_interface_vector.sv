@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              Peripheral-DNC for MPSoC                                      //
+//              Differentiable Neural Computer for MPSoC                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2020-2021 by the author(s)
@@ -39,122 +39,178 @@
 
 module accelerator_interface_vector #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 64
+  parameter CONTROL_SIZE = 4
 ) (
   // GLOBAL
-  input CLK,
-  input RST,
+  input  wire  CLK,
+  input  wire  RST,
 
   // CONTROL
-  input      START,
-  output reg READY,
-
-  // Weight
-  input U_IN_S_ENABLE,  // for s in 0 to S-1
-  input U_IN_L_ENABLE,  // for l in 0 to L-1
-
-  output reg U_OUT_S_ENABLE,  // for s in 0 to S-1
-  output reg U_OUT_L_ENABLE,  // for l in 0 to L-1
-
-  // Hidden State
-  input H_IN_ENABLE,  // for l in 0 to L-1
-
-  input H_OUT_ENABLE,  // for l in 0 to L-1
-
-  // Interface
-  input XI_OUT_ENABLE,  // for l in 0 to L-1
+  input  wire  START,
+  output logic READY,
+  input  wire  U_IN_S_ENABLE,
+  input  wire  U_IN_L_ENABLE,
+  output logic U_OUT_S_ENABLE,
+  output logic U_OUT_L_ENABLE,
+  input  wire  H_IN_ENABLE,
+  output logic H_OUT_ENABLE,
+  output logic XI_OUT_ENABLE,
 
   // DATA
-  input [DATA_SIZE-1:0] SIZE_S_IN,
-  input [DATA_SIZE-1:0] SIZE_L_IN,
-
-  input [DATA_SIZE-1:0] U_IN,
-
-  input [DATA_SIZE-1:0] H_IN,
-
-  output [DATA_SIZE-1:0] XI_OUT
+  input  wire  [CONTROL_SIZE-1:0] SIZE_S_IN,
+  input  wire  [CONTROL_SIZE-1:0] SIZE_L_IN,
+  input  wire  [DATA_SIZE-1:0] U_IN,
+  input  wire  [DATA_SIZE-1:0] H_IN,
+  output logic [DATA_SIZE-1:0] XI_OUT
 );
+
+  import accelerator_arithmetic_verilog_pkg::*;
+  import accelerator_core_verilog_pkg::*;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functionality
+  //////////////////////////////////////////////////////////////////////////////
+
+  // xi[s] = sum over l of U[s,l]*h[l].
+  // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [2:0] STARTER_STATE = 0;
-  parameter [2:0] MATRIX_FIRST_PRODUCT_STATE = 1;
-  parameter [2:0] MATRIX_SECOND_PRODUCT_STATE = 2;
-  parameter [2:0] MATRIX_THIRD_PRODUCT_STATE = 3;
-  parameter [2:0] SCALAR_FIRST_PRODUCT_STATE = 4;
-  parameter [2:0] SCALAR_SECOND_PRODUCT_STATE = 5;
-  parameter [2:0] SCALAR_THIRD_PRODUCT_STATE = 6;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
+  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  typedef enum logic [2:0] {
+    STARTER_STATE,
+    INPUT_STATE,
+    INTERFACE_START_STATE,
+    INTERFACE_SUM_STATE,
+    INTERFACE_STORE_STATE
+  } controller_fsm;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-  // Finite State Machine
-  reg  [          2:0] controller_ctrl_fsm_int;
+  controller_fsm state;
+  logic [$clog2(MAX_DIM+1)-1:0] len_s;
+  logic [$clog2(MAX_DIM+1)-1:0] len_l;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_l;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_s;
+  logic [$clog2(MAX_DIM*MAX_DIM+1)-1:0] count_u;
+  logic [$clog2(MAX_DIM+1)-1:0] pos_u_1;
+  logic [$clog2(MAX_DIM+1)-1:0] count_h;
 
-  // MATRIX PRODUCT
-  // CONTROL
-  wire                 start_matrix_product;
-  wire                 ready_matrix_product;
-
-  wire                 data_a_in_i_enable_matrix_product;
-  wire                 data_a_in_j_enable_matrix_product;
-  wire                 data_b_in_i_enable_matrix_product;
-  wire                 data_b_in_j_enable_matrix_product;
-  wire                 data_out_i_enable_matrix_product;
-  wire                 data_out_j_enable_matrix_product;
-
-  // DATA
-  reg  [DATA_SIZE-1:0] size_a_i_in_matrix_product;
-  reg  [DATA_SIZE-1:0] size_a_j_in_matrix_product;
-  reg  [DATA_SIZE-1:0] size_b_i_in_matrix_product;
-  reg  [DATA_SIZE-1:0] size_b_j_in_matrix_product;
-  reg  [DATA_SIZE-1:0] data_a_in_matrix_product;
-  reg  [DATA_SIZE-1:0] data_b_in_matrix_product;
-  wire [DATA_SIZE-1:0] data_out_matrix_product;
+  dnc_word acc_interface;
+  dnc_word u_buf [0:MAX_DIM*MAX_DIM-1];
+  dnc_word h_buf [0:MAX_DIM-1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // xi(t;?) = U(t;?;l)·h(t;l)
+  always @(posedge CLK or negedge RST) begin : ctrl_fsm
+    if (RST == 1'b0) begin
+      state <= STARTER_STATE;
+      READY <= 1'b0;
+      U_OUT_S_ENABLE <= 1'b0;
+      U_OUT_L_ENABLE <= 1'b0;
+      H_OUT_ENABLE <= 1'b0;
+      XI_OUT_ENABLE <= 1'b0;
+      XI_OUT <= ZERO_DATA;
+      idx_l <= 0;
+      idx_s <= 0;
+      len_s <= 0;
+      len_l <= 0;
+      count_u <= 0;
+      pos_u_1 <= 0;
+      count_h <= 0;
+    end else begin
+      READY <= 1'b0;
+      U_OUT_S_ENABLE <= 1'b0;
+      U_OUT_L_ENABLE <= 1'b0;
+      H_OUT_ENABLE <= 1'b0;
+      XI_OUT_ENABLE <= 1'b0;
+      case (state)
 
-  // CONTROL
+        STARTER_STATE: begin
+          if (START == 1'b1) begin
+            len_s <= SIZE_S_IN;
+            len_l <= SIZE_L_IN;
+            idx_l <= 0;
+            idx_s <= 0;
+            if (SIZE_S_IN == 0 || SIZE_L_IN == 0) begin
+              READY <= 1'b1;
+            end else begin
+              count_u <= 0;
+              pos_u_1 <= 0;
+              U_OUT_S_ENABLE <= 1'b1;
+              U_OUT_L_ENABLE <= 1'b1;
+              count_h <= 0;
+              H_OUT_ENABLE <= 1'b1;
+              state <= INPUT_STATE;
+            end
+          end
+        end
 
-  // MATRIX PRODUCT
-  accelerator_matrix_product #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) matrix_product (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
+        INPUT_STATE: begin
+          if (count_u < len_s*len_l && U_IN_L_ENABLE == 1'b1 && (U_IN_S_ENABLE == 1'b1 || pos_u_1 != 0)) begin
+            u_buf[count_u] <= U_IN;
+            count_u <= count_u + 1;
+            if (count_u + 1 < len_s*len_l) begin
+              if (pos_u_1 + 1 == len_l) begin
+                U_OUT_S_ENABLE <= 1'b1;
+              end
+              U_OUT_L_ENABLE <= 1'b1;
+            end
+            if (pos_u_1 + 1 == len_l) begin
+              pos_u_1 <= 0;
+            end else begin
+              pos_u_1 <= pos_u_1 + 1;
+            end
+          end
+          if (count_h < len_l && H_IN_ENABLE == 1'b1) begin
+            h_buf[count_h] <= H_IN;
+            count_h <= count_h + 1;
+            if (count_h + 1 < len_l) begin
+              H_OUT_ENABLE <= 1'b1;
+            end
+          end
+          if (count_u == len_s*len_l && count_h == len_l) begin
+            state <= INTERFACE_START_STATE;
+          end
+        end
 
-    // CONTROL
-    .START(start_matrix_product),
-    .READY(ready_matrix_product),
+        INTERFACE_START_STATE: begin
+          acc_interface <= ZERO_DATA;
+          state <= INTERFACE_SUM_STATE;
+        end
 
-    .DATA_A_IN_I_ENABLE(data_a_in_i_enable_matrix_product),
-    .DATA_A_IN_J_ENABLE(data_a_in_j_enable_matrix_product),
-    .DATA_B_IN_I_ENABLE(data_b_in_i_enable_matrix_product),
-    .DATA_B_IN_J_ENABLE(data_b_in_j_enable_matrix_product),
-    .DATA_OUT_I_ENABLE (data_out_i_enable_matrix_product),
-    .DATA_OUT_J_ENABLE (data_out_j_enable_matrix_product),
+        INTERFACE_SUM_STATE: begin
+          acc_interface <= fp_add(acc_interface, fp_mul(u_buf[int'(idx_s)*int'(len_l) + int'(idx_l)], h_buf[idx_l]));
+          if (idx_l + 1 == len_l) begin
+            idx_l <= 0;
+            state <= INTERFACE_STORE_STATE;
+          end else begin
+            idx_l <= idx_l + 1;
+          end
+        end
 
-    // DATA
-    .SIZE_A_I_IN(size_a_i_in_matrix_product),
-    .SIZE_A_J_IN(size_a_j_in_matrix_product),
-    .SIZE_B_I_IN(size_b_i_in_matrix_product),
-    .SIZE_B_J_IN(size_b_j_in_matrix_product),
-    .DATA_A_IN  (data_a_in_matrix_product),
-    .DATA_B_IN  (data_b_in_matrix_product),
-    .DATA_OUT   (data_out_matrix_product)
-  );
+        INTERFACE_STORE_STATE: begin
+          XI_OUT <= acc_interface;
+          XI_OUT_ENABLE <= 1'b1;
+          if (idx_s + 1 == len_s) begin
+            idx_s <= 0;
+            state <= STARTER_STATE;
+            READY <= 1'b1;
+          end else begin
+            idx_s <= idx_s + 1;
+            state <= INTERFACE_START_STATE;
+          end
+        end
+
+        default: state <= STARTER_STATE;
+      endcase
+    end
+  end
 
 endmodule

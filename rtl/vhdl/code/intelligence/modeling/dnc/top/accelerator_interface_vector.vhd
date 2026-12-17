@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,16 +42,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.accelerator_arithmetic_pkg.all;
-use work.accelerator_math_pkg.all;
-
-use work.accelerator_lstm_controller_pkg.all;
-use work.accelerator_core_pkg.all;
+use work.accelerator_arithmetic_vhdl_pkg.all;
+use work.accelerator_core_vhdl_pkg.all;
 
 entity accelerator_interface_vector is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -92,38 +89,41 @@ end entity;
 architecture accelerator_interface_vector_architecture of accelerator_interface_vector is
 
   ------------------------------------------------------------------------------
+  -- Functionality
+  ------------------------------------------------------------------------------
+
+  -- xi[s] = sum over l of U[s,l]*h[l].
+  -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
+
+  ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  type controller_fsm is (
+    STARTER_STATE,
+    INPUT_STATE,
+    INTERFACE_START_STATE,
+    INTERFACE_SUM_STATE,
+    INTERFACE_STORE_STATE
+    );
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- MATRIX VECTOR PRODUCT
-  -- CONTROL
-  signal start_matrix_vector_product : std_logic;
-  signal ready_matrix_vector_product : std_logic;
+  signal state : controller_fsm;
+  signal len_s : natural range 0 to MAX_DIM;
+  signal len_l : natural range 0 to MAX_DIM;
+  signal idx_l : natural range 0 to MAX_DIM;
+  signal idx_s : natural range 0 to MAX_DIM;
+  signal count_u : natural range 0 to MAX_DIM*MAX_DIM;
+  signal pos_u_1 : natural range 0 to MAX_DIM;
+  signal count_h : natural range 0 to MAX_DIM;
 
-  signal data_a_in_i_enable_matrix_vector_product : std_logic;
-  signal data_a_in_j_enable_matrix_vector_product : std_logic;
-  signal data_b_in_enable_matrix_vector_product   : std_logic;
-
-  signal data_i_enable_matrix_vector_product : std_logic;
-  signal data_j_enable_matrix_vector_product : std_logic;
-
-  signal data_out_enable_matrix_vector_product : std_logic;
-
-  -- DATA
-  signal size_a_i_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_a_j_in_matrix_vector_product : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal size_b_in_matrix_vector_product   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_matrix_vector_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_matrix_vector_product   : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_matrix_vector_product    : std_logic_vector(DATA_SIZE-1 downto 0);
+  signal acc_interface : dnc_word;
+  signal u_buf : dnc_buffer(0 to MAX_DIM*MAX_DIM-1);
+  signal h_buf : dnc_buffer(0 to MAX_DIM-1);
 
 begin
 
@@ -131,66 +131,105 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  -- xi(t;s) = U(s;l)·h(t;l)
+  ctrl_fsm : process(CLK, RST)
+  begin
+    if (RST = '0') then
+      state <= STARTER_STATE;
+      READY <= '0';
+      U_OUT_S_ENABLE <= '0';
+      U_OUT_L_ENABLE <= '0';
+      H_OUT_ENABLE <= '0';
+      XI_OUT_ENABLE <= '0';
+      XI_OUT <= ZERO_DATA;
+      idx_l <= 0;
+      idx_s <= 0;
+      len_s <= 0;
+      len_l <= 0;
+      count_u <= 0;
+      pos_u_1 <= 0;
+      count_h <= 0;
+    elsif rising_edge(CLK) then
+      READY <= '0';
+      U_OUT_S_ENABLE <= '0';
+      U_OUT_L_ENABLE <= '0';
+      H_OUT_ENABLE <= '0';
+      XI_OUT_ENABLE <= '0';
+      case state is
 
-  -- ASSIGNATIONS
-  -- CONTROL
-  start_matrix_vector_product <= START;
+        when STARTER_STATE =>
+          if (START = '1') then
+            len_s <= to_integer(unsigned(SIZE_S_IN));
+            len_l <= to_integer(unsigned(SIZE_L_IN));
+            idx_l <= 0;
+            idx_s <= 0;
+            if (to_integer(unsigned(SIZE_S_IN)) = 0 or to_integer(unsigned(SIZE_L_IN)) = 0) then
+              READY <= '1';
+            else
+              count_u <= 0;
+              pos_u_1 <= 0;
+              U_OUT_S_ENABLE <= '1';
+              U_OUT_L_ENABLE <= '1';
+              count_h <= 0;
+              H_OUT_ENABLE <= '1';
+              state <= INPUT_STATE;
+            end if;
+          end if;
 
-  READY <= ready_matrix_vector_product;
+        when INPUT_STATE =>
+          if (count_u < len_s*len_l and U_IN_L_ENABLE = '1' and (U_IN_S_ENABLE = '1' or pos_u_1 /= 0)) then
+            u_buf(count_u) <= U_IN;
+            count_u <= count_u + 1;
+            if (count_u + 1 < len_s*len_l) then
+              if (pos_u_1 + 1 = len_l) then
+                U_OUT_S_ENABLE <= '1';
+              end if;
+              U_OUT_L_ENABLE <= '1';
+            end if;
+            if (pos_u_1 + 1 = len_l) then
+              pos_u_1 <= 0;
+            else
+              pos_u_1 <= pos_u_1 + 1;
+            end if;
+          end if;
+          if (count_h < len_l and H_IN_ENABLE = '1') then
+            h_buf(count_h) <= H_IN;
+            count_h <= count_h + 1;
+            if (count_h + 1 < len_l) then
+              H_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_u = len_s*len_l and count_h = len_l) then
+            state <= INTERFACE_START_STATE;
+          end if;
 
-  data_a_in_i_enable_matrix_vector_product <= U_IN_S_ENABLE;
-  data_a_in_j_enable_matrix_vector_product <= U_IN_L_ENABLE;
+        when INTERFACE_START_STATE =>
+          acc_interface <= ZERO_DATA;
+          state <= INTERFACE_SUM_STATE;
 
-  data_b_in_enable_matrix_vector_product <= H_IN_ENABLE;
+        when INTERFACE_SUM_STATE =>
+          acc_interface <= fp_add(acc_interface, fp_mul(u_buf((idx_s*len_l + idx_l)), h_buf(idx_l)));
+          if (idx_l + 1 = len_l) then
+            idx_l <= 0;
+            state <= INTERFACE_STORE_STATE;
+          else
+            idx_l <= idx_l + 1;
+          end if;
 
-  U_OUT_S_ENABLE <= data_i_enable_matrix_vector_product;
-  U_OUT_L_ENABLE <= data_j_enable_matrix_vector_product;
+        when INTERFACE_STORE_STATE =>
+          XI_OUT <= acc_interface;
+          XI_OUT_ENABLE <= '1';
+          if (idx_s + 1 = len_s) then
+            idx_s <= 0;
+            state <= STARTER_STATE;
+            READY <= '1';
+          else
+            idx_s <= idx_s + 1;
+            state <= INTERFACE_START_STATE;
+          end if;
 
-  H_OUT_ENABLE <= data_i_enable_matrix_vector_product;
-
-  XI_OUT_ENABLE <= data_out_enable_matrix_vector_product;
-
-  -- DATA
-  size_a_i_in_matrix_vector_product <= SIZE_S_IN;
-  size_a_j_in_matrix_vector_product <= SIZE_L_IN;
-  size_b_in_matrix_vector_product   <= SIZE_L_IN;
-  data_a_in_matrix_vector_product   <= U_IN;
-  data_b_in_matrix_vector_product   <= H_IN;
-
-  XI_OUT <= data_out_matrix_vector_product;
-
-  -- MATRIX VECTOR PRODUCT
-  matrix_vector_product : accelerator_matrix_vector_product
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_matrix_vector_product,
-      READY => ready_matrix_vector_product,
-
-      DATA_A_IN_I_ENABLE => data_a_in_i_enable_matrix_vector_product,
-      DATA_A_IN_J_ENABLE => data_a_in_j_enable_matrix_vector_product,
-      DATA_B_IN_ENABLE   => data_b_in_enable_matrix_vector_product,
-
-      DATA_I_ENABLE => data_i_enable_matrix_vector_product,
-      DATA_J_ENABLE => data_j_enable_matrix_vector_product,
-
-      DATA_OUT_ENABLE => data_out_enable_matrix_vector_product,
-
-      -- DATA
-      SIZE_A_I_IN => size_a_i_in_matrix_vector_product,
-      SIZE_A_J_IN => size_a_j_in_matrix_vector_product,
-      SIZE_B_IN   => size_b_in_matrix_vector_product,
-      DATA_A_IN   => data_a_in_matrix_vector_product,
-      DATA_B_IN   => data_b_in_matrix_vector_product,
-      DATA_OUT    => data_out_matrix_vector_product
-      );
+        when others => state <= STARTER_STATE;
+      end case;
+    end if;
+  end process;
 
 end architecture;

@@ -1,0 +1,12 @@
+../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../model/verilog/code/pkg/model_dnc_core_verilog_pkg.sv
+../../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../../model/verilog/code/intelligence/modeling/dnc/memory/model_addressing.sv
+../../../../../../../../model/verilog/code/intelligence/modeling/dnc/top/model_top.sv
+../../../../../../../../model/verilog/code/pkg/model_pnn_controller_verilog_pkg.sv
+../../../../../../../../model/verilog/code/intelligence/training/differentiation/model_trainer_matrix_differentiation.sv
+../../../../../../../../model/verilog/code/intelligence/training/differentiation/model_trainer_vector_differentiation.sv
+../../../../../../../../validation/procedures/verilog/library/dnc_model_vectors.sv
+../../../../../../../../validation/procedures/verilog/application/intelligence/dnc_model_intelligence_design.sv
+../../../../../../../../validation/procedures/verilog/library/intelligence/dnc_model_intelligence_procedures_testbench.sv

@@ -42,10 +42,16 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../validation/osvvm/application/intelligence/training/lstm/output/accelerator_lstm_output_v_trainer/accelerator_design.vhd
-../../../../../../../../../validation/osvvm/application/intelligence/training/lstm/output/accelerator_lstm_output_v_trainer/accelerator_design_pkg.vhd
-
-../../../../../../../../../validation/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_v_trainer/accelerator_model.vhd
-../../../../../../../../../validation/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_v_trainer/accelerator_model_pkg.vhd
-
-../../../../../../../../../validation/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_v_trainer/accelerator_testbench.vhd
+../../../../../../../../../../model/vhdl/code/pkg/model_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../../model/vhdl/code/pkg/model_math_vhdl_pkg.vhd
+../../../../../../../../../../model/vhdl/code/pkg/model_dnc_core_vhdl_pkg.vhd
+../../../../../../../../../../model/vhdl/code/arithmetic/integer/scalar/model_scalar_integer_adder.vhd
+../../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/memory/model_addressing.vhd
+../../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/top/model_top.vhd
+../../../../../../../../../../model/vhdl/code/pkg/model_lstm_controller_vhdl_pkg.vhd
+../../../../../../../../../../model/vhdl/code/intelligence/training/lstm/model_output_trainer.vhd
+../../../../../../../../../../validation/procedures/vhdl/library/dnc_model_vectors.vhd
+../../../../../../../../../../validation/procedures/vhdl/application/intelligence/dnc_model_intelligence_design.vhd
+../../../../../../../../../../validation/osvvm/library/dnc_model_coverage_pkg.vhd
+../../../../../../../../../../validation/osvvm/application/intelligence/dnc_model_intelligence_osvvm_design.vhd
+../../../../../../../../../../validation/osvvm/library/intelligence/dnc_model_intelligence_osvvm_testbench.vhd

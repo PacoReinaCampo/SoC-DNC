@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,14 +42,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.model_arithmetic_pkg.all;
-use work.model_math_pkg.all;
-use work.model_dnc_core_pkg.all;
+use work.model_arithmetic_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_write_weighting is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -87,62 +86,34 @@ architecture model_write_weighting_architecture of model_write_weighting is
   -- Functionality
   ------------------------------------------------------------------------------
 
-  -- Inputs:
-  -- A_IN [N]
-  -- C_IN [N]
-
-  -- GA_IN [1]
-  -- GW_IN [1]
-
-  -- Outputs:
-  -- W_OUT [N,N]
-
-  -- States:
-  -- INPUT_N_STATE, CLEAN_IN_N_STATE
-
-  -- OUTPUT_N_STATE, CLEAN_OUT_N_STATE
+  -- Interpolate allocation and content with the allocation and write gates.
+  -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  type controller_in_fsm is (
-    STARTER_STATE,                      -- STEP 0
-    INPUT_STATE,                        -- STEP 1
-    CLEAN_STATE                         -- STEP 2
-    );
-
-  type controller_w_out_fsm is (
-    STARTER_W_OUT_STATE,                -- STEP 0
-    CLEAN_W_OUT_J_STATE,                -- STEP 1
-    OUTPUT_W_OUT_J_STATE                -- STEP 2
+  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  type controller_fsm is (
+    STARTER_STATE,
+    INPUT_STATE,
+    OUTPUT_STATE
     );
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  signal controller_in_fsm_int : controller_in_fsm;
+  signal state : controller_fsm;
+  signal len_n : natural range 0 to MAX_DIM;
+  signal idx_j : natural range 0 to MAX_DIM;
+  signal count_a : natural range 0 to MAX_DIM;
+  signal count_c : natural range 0 to MAX_DIM;
 
-  signal controller_w_out_fsm_int : controller_w_out_fsm;
-
-  -- Buffer
-  signal vector_a_in_int : vector_buffer;
-  signal vector_c_in_int : vector_buffer;
-
-  signal vector_w_out_int : vector_buffer;
-
-  -- Control Internal
-  signal index_j_in_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal index_j_w_out_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal data_a_in_enable_int : std_logic;
-  signal data_c_in_enable_int : std_logic;
-
-  signal data_in_enable_int : std_logic;
+  signal ga_buf : dnc_word;
+  signal gw_buf : dnc_word;
+  signal a_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal c_buf : dnc_buffer(0 to MAX_DIM-1);
 
 begin
 
@@ -150,190 +121,74 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  -- w(t;j) = gw(t)·(ga(t)·a(t;j) + (1 - ga(t))·c(t;j))
-
-  -- CONTROL
-  in_fsm : process(CLK, RST)
+  ctrl_fsm : process(CLK, RST)
   begin
     if (RST = '0') then
-      -- Control Outputs
+      state <= STARTER_STATE;
+      READY <= '0';
       A_OUT_ENABLE <= '0';
       C_OUT_ENABLE <= '0';
-
-      -- Control Internal
-      index_j_in_loop <= ZERO_CONTROL;
-
-      data_a_in_enable_int <= '0';
-      data_c_in_enable_int <= '0';
-
-      data_in_enable_int <= '0';
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_in_fsm_int is
-        when STARTER_STATE =>           -- STEP 0
-          if (START = '1') then
-            -- Control Outputs
-            A_OUT_ENABLE <= '1';
-            C_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= ZERO_CONTROL;
-
-            data_a_in_enable_int <= '0';
-            data_c_in_enable_int <= '0';
-
-            data_in_enable_int <= '0';
-
-            -- FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
-          else
-            -- Control Outputs
-            A_OUT_ENABLE <= '0';
-            C_OUT_ENABLE <= '0';
-          end if;
-
-        when INPUT_STATE =>             -- STEP 1
-
-          if (A_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_a_in_int(to_integer(unsigned(index_j_in_loop))) <= A_IN;
-
-            -- Control Internal
-            data_a_in_enable_int <= '1';
-          end if;
-
-          if (C_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_c_in_int(to_integer(unsigned(index_j_in_loop))) <= C_IN;
-
-            -- Control Internal
-            data_c_in_enable_int <= '1';
-          end if;
-
-          -- Control Outputs
-          A_OUT_ENABLE <= '0';
-          C_OUT_ENABLE <= '0';
-
-          if (data_a_in_enable_int = '1' and data_c_in_enable_int = '1') then
-            -- Control Internal
-            data_a_in_enable_int <= '0';
-            data_c_in_enable_int <= '0';
-
-            -- FSM Control
-            controller_in_fsm_int <= CLEAN_STATE;
-          end if;
-
-        when CLEAN_STATE =>             -- STEP 2
-
-          if (unsigned(index_j_in_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Control Outputs
-            A_OUT_ENABLE <= '1';
-            C_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= ZERO_CONTROL;
-
-            data_in_enable_int <= '1';
-
-            -- FSM Control
-            controller_in_fsm_int <= STARTER_STATE;
-          elsif (unsigned(index_j_in_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Control Outputs
-            A_OUT_ENABLE <= '1';
-            C_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= std_logic_vector(unsigned(index_j_in_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_in_fsm_int <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
-
-  w_out_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Data Outputs
-      W_OUT <= ZERO_DATA;
-
-      -- Control Outputs
-      READY <= '0';
-
       W_OUT_ENABLE <= '0';
+      W_OUT <= ZERO_DATA;
+      idx_j <= 0;
+      len_n <= 0;
+      count_a <= 0;
+      count_c <= 0;
+    elsif rising_edge(CLK) then
+      READY <= '0';
+      A_OUT_ENABLE <= '0';
+      C_OUT_ENABLE <= '0';
+      W_OUT_ENABLE <= '0';
+      case state is
 
-      -- Control Internal
-      index_j_w_out_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_w_out_fsm_int is
-        when STARTER_W_OUT_STATE =>     -- STEP 0
-          if (data_in_enable_int = '1') then
-            -- Data Internal
-            vector_w_out_int <= function_model_write_weighting (
-              SIZE_N_IN => SIZE_N_IN,
-
-              vector_a_input => vector_a_in_int,
-              vector_c_input => vector_c_in_int,
-
-              scalar_ga_input => GA_IN,
-              scalar_gw_input => GW_IN
-              );
-
-            -- Control Internal
-            index_j_w_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_w_out_fsm_int <= CLEAN_W_OUT_J_STATE;
+        when STARTER_STATE =>
+          if (START = '1') then
+            len_n <= to_integer(unsigned(SIZE_N_IN));
+            idx_j <= 0;
+            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
+              READY <= '1';
+            else
+              count_a <= 0;
+              A_OUT_ENABLE <= '1';
+              count_c <= 0;
+              C_OUT_ENABLE <= '1';
+              ga_buf <= GA_IN;
+              gw_buf <= GW_IN;
+              state <= INPUT_STATE;
+            end if;
           end if;
 
-        when CLEAN_W_OUT_J_STATE =>     -- STEP 1
-          -- Control Outputs
-          W_OUT_ENABLE <= '0';
+        when INPUT_STATE =>
+          if (count_a < len_n and A_IN_ENABLE = '1') then
+            a_buf(count_a) <= A_IN;
+            count_a <= count_a + 1;
+            if (count_a + 1 < len_n) then
+              A_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_c < len_n and C_IN_ENABLE = '1') then
+            c_buf(count_c) <= C_IN;
+            count_c <= count_c + 1;
+            if (count_c + 1 < len_n) then
+              C_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_a = len_n and count_c = len_n) then
+            state <= OUTPUT_STATE;
+          end if;
 
-          -- FSM Control
-          controller_w_out_fsm_int <= OUTPUT_W_OUT_J_STATE;
-
-        when OUTPUT_W_OUT_J_STATE =>    -- STEP 2
-
-          if (unsigned(index_j_w_out_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            W_OUT <= vector_w_out_int(to_integer(unsigned(index_j_w_out_loop)));
-
-            -- Control Outputs
+        when OUTPUT_STATE =>
+          W_OUT <= fp_mul(gw_buf, fp_add(fp_mul(ga_buf, a_buf(idx_j)), fp_mul(fp_sub(ONE_DATA, ga_buf), c_buf(idx_j))));
+          W_OUT_ENABLE <= '1';
+          if (idx_j + 1 = len_n) then
+            idx_j <= 0;
+            state <= STARTER_STATE;
             READY <= '1';
-
-            W_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_w_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_w_out_fsm_int <= STARTER_W_OUT_STATE;
-          elsif (unsigned(index_j_w_out_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            W_OUT <= vector_w_out_int(to_integer(unsigned(index_j_w_out_loop)));
-
-            -- Control Outputs
-            W_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_w_out_loop <= std_logic_vector(unsigned(index_j_w_out_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_w_out_fsm_int <= CLEAN_W_OUT_J_STATE;
+          else
+            idx_j <= idx_j + 1;
           end if;
 
-        when others =>
-          -- FSM Control
-          controller_w_out_fsm_int <= STARTER_W_OUT_STATE;
+        when others => state <= STARTER_STATE;
       end case;
     end if;
   end process;

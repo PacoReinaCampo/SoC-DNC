@@ -1,5 +1,6 @@
 library
 ├── algebra
+│   ├── dnc_accelerator_algebra_classes_testbench.sv
 │   ├── matrix
 │   │   ├── accelerator_matrix_convolution
 │   │   │   ├── accelerator_agent.sv
@@ -412,7 +413,57 @@ library
 │           ├── accelerator_testbench.sv
 │           ├── accelerator_test.sv
 │           └── accelerator_transaction.sv
+├── architecture
+│   ├── mpsoc
+│   │   ├── common
+│   │   │   └── dnc_accelerator_mpsoc_classes_clock.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_mpsoc_ahb4_classes_testbench.sv
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_mpsoc_apb4_classes_testbench.sv
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_mpsoc_axi4_classes_testbench.sv
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_mpsoc_bb_classes_testbench.sv
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_mpsoc_tl_classes_testbench.sv
+│   │       └── wb
+│   │           └── dnc_accelerator_mpsoc_wb_classes_testbench.sv
+│   ├── pu
+│   │   ├── common
+│   │   │   └── dnc_accelerator_pu_classes_clock.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── dnc_accelerator_pu_ahb4_classes_testbench.sv
+│   │       ├── apb4
+│   │       │   └── dnc_accelerator_pu_apb4_classes_testbench.sv
+│   │       ├── axi4
+│   │       │   └── dnc_accelerator_pu_axi4_classes_testbench.sv
+│   │       ├── bb
+│   │       │   └── dnc_accelerator_pu_bb_classes_testbench.sv
+│   │       ├── tl
+│   │       │   └── dnc_accelerator_pu_tl_classes_testbench.sv
+│   │       └── wb
+│   │           └── dnc_accelerator_pu_wb_classes_testbench.sv
+│   └── soc
+│       ├── common
+│       │   └── dnc_accelerator_soc_classes_clock.sv
+│       └── interface
+│           ├── ahb4
+│           │   └── dnc_accelerator_soc_ahb4_classes_testbench.sv
+│           ├── apb4
+│           │   └── dnc_accelerator_soc_apb4_classes_testbench.sv
+│           ├── axi4
+│           │   └── dnc_accelerator_soc_axi4_classes_testbench.sv
+│           ├── bb
+│           │   └── dnc_accelerator_soc_bb_classes_testbench.sv
+│           ├── tl
+│           │   └── dnc_accelerator_soc_tl_classes_testbench.sv
+│           └── wb
+│               └── dnc_accelerator_soc_wb_classes_testbench.sv
 ├── arithmetic
+│   ├── dnc_accelerator_arithmetic_classes_testbench.sv
 │   ├── matrix
 │   │   ├── adder
 │   │   │   ├── accelerator_agent.sv
@@ -609,7 +660,9 @@ library
 │           ├── accelerator_testbench.sv
 │           ├── accelerator_test.sv
 │           └── accelerator_transaction.sv
+├── dnc_accelerator_classes_pkg.sv
 ├── intelligence
+│   ├── dnc_accelerator_intelligence_classes_testbench.sv
 │   ├── modeling
 │   │   ├── dnc
 │   │   │   ├── memory
@@ -1544,6 +1597,7 @@ library
 │                   ├── accelerator_test.sv
 │                   └── accelerator_transaction.sv
 └── math
+    ├── dnc_accelerator_math_classes_testbench.sv
     ├── matrix
     │   ├── accelerator_matrix_deviation_function
     │   │   ├── accelerator_agent.sv
@@ -1692,4 +1746,4 @@ library
             ├── accelerator_test.sv
             └── accelerator_transaction.sv
 
-174 directories, 1518 files
+202 directories, 1544 files

@@ -11,7 +11,8 @@ code
 │   │   ├── accelerator_matrix_summation.sv
 │   │   ├── accelerator_matrix_transpose.sv
 │   │   ├── accelerator_matrix_vector_convolution.sv
-│   │   └── accelerator_matrix_vector_product.sv
+│   │   ├── accelerator_matrix_vector_product.sv
+│   │   └── accelerator_transpose_vector_product.sv
 │   ├── tensor
 │   │   ├── accelerator_tensor_convolution.sv
 │   │   ├── accelerator_tensor_differentiation.sv
@@ -31,35 +32,56 @@ code
 │       ├── accelerator_vector_module.sv
 │       ├── accelerator_vector_multiplication.sv
 │       ├── accelerator_vector_softmax.sv
-│       ├── accelerator_vector_summation.sv
-│       └── accelerator_vector_transpose.sv
+│       └── accelerator_vector_summation.sv
 ├── architecture
+│   ├── mpsoc
+│   │   ├── common
+│   │   │   └── accelerator_mpsoc.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── accelerator_mpsoc_ahb4.sv
+│   │       ├── apb4
+│   │       │   └── accelerator_mpsoc_apb4.sv
+│   │       ├── axi4
+│   │       │   └── accelerator_mpsoc_axi4.sv
+│   │       ├── bb
+│   │       │   └── accelerator_mpsoc_bb.sv
+│   │       ├── tl
+│   │       │   └── accelerator_mpsoc_tl.sv
+│   │       └── wb
+│   │           └── accelerator_mpsoc_wb.sv
 │   ├── pu
-│   │   ├── ahb3
-│   │   │   └── model_pu_ahb3.sv
-│   │   ├── apb4
-│   │   │   └── model_pu_apb4.sv
-│   │   ├── axi4
-│   │   │   └── model_pu_axi4.sv
-│   │   ├── bb
-│   │   │   └── model_pu_bb.sv
-│   │   ├── tl
-│   │   │   └── model_pu_tl.sv
-│   │   └── wb
-│   │       └── model_pu_wb.sv
+│   │   ├── common
+│   │   │   └── accelerator_pu.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── accelerator_pu_ahb4.sv
+│   │       ├── apb4
+│   │       │   └── accelerator_pu_apb4.sv
+│   │       ├── axi4
+│   │       │   └── accelerator_pu_axi4.sv
+│   │       ├── bb
+│   │       │   └── accelerator_pu_bb.sv
+│   │       ├── tl
+│   │       │   └── accelerator_pu_tl.sv
+│   │       └── wb
+│   │           └── accelerator_pu_wb.sv
 │   └── soc
-│       ├── ahb3
-│       │   └── model_soc_ahb3.sv
-│       ├── apb4
-│       │   └── model_soc_apb4.sv
-│       ├── axi4
-│       │   └── model_soc_axi4.sv
-│       ├── bb
-│       │   └── model_soc_bb.sv
-│       ├── tl
-│       │   └── model_soc_tl.sv
-│       └── wb
-│           └── model_soc_wb.sv
+│       ├── common
+│       │   └── accelerator_soc.sv
+│       └── interface
+│           ├── ahb4
+│           │   └── accelerator_soc_ahb4.sv
+│           ├── apb4
+│           │   └── accelerator_soc_apb4.sv
+│           ├── axi4
+│           │   └── accelerator_soc_axi4.sv
+│           ├── bb
+│           │   └── accelerator_soc_bb.sv
+│           ├── tl
+│           │   └── accelerator_soc_tl.sv
+│           └── wb
+│               └── accelerator_soc_wb.sv
 ├── arithmetic
 │   ├── definition
 │   │   ├── matrix
@@ -161,25 +183,18 @@ code
 │   │   │   │   ├── accelerator_temporal_link_matrix.sv
 │   │   │   │   └── accelerator_usage_vector.sv
 │   │   │   ├── read_heads
-│   │   │   │   ├── accelerator_free_gates.sv
 │   │   │   │   ├── accelerator_read_content_weighting.sv
-│   │   │   │   ├── accelerator_read_keys.sv
-│   │   │   │   ├── accelerator_read_modes.sv
-│   │   │   │   ├── accelerator_read_strengths.sv
+│   │   │   │   ├── accelerator_read_heads.sv
 │   │   │   │   ├── accelerator_read_vectors.sv
 │   │   │   │   └── accelerator_read_weighting.sv
 │   │   │   ├── top
+│   │   │   │   ├── accelerator_interface_matrix.sv
 │   │   │   │   ├── accelerator_interface_vector.sv
 │   │   │   │   ├── accelerator_output_vector.sv
 │   │   │   │   └── accelerator_top.sv
 │   │   │   └── write_heads
-│   │   │       ├── accelerator_allocation_gate.sv
-│   │   │       ├── accelerator_erase_vector.sv
 │   │   │       ├── accelerator_write_content_weighting.sv
-│   │   │       ├── accelerator_write_gate.sv
-│   │   │       ├── accelerator_write_key.sv
-│   │   │       ├── accelerator_write_strength.sv
-│   │   │       ├── accelerator_write_vector.sv
+│   │   │       ├── accelerator_write_heads.sv
 │   │   │       └── accelerator_write_weighting.sv
 │   │   ├── fnn
 │   │   │   ├── convolutional
@@ -251,4 +266,4 @@ code
     ├── accelerator_pnn_controller_verilog_pkg.sv
     └── accelerator_state_verilog_pkg.sv
 
-63 directories, 188 files
+76 directories, 190 files

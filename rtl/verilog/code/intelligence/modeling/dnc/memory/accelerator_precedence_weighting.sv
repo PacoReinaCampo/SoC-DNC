@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              Peripheral-DNC for MPSoC                                      //
+//              Differentiable Neural Computer for MPSoC                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2020-2021 by the author(s)
@@ -39,227 +39,147 @@
 
 module accelerator_precedence_weighting #(
   parameter DATA_SIZE    = 64,
-  parameter CONTROL_SIZE = 64
+  parameter CONTROL_SIZE = 4
 ) (
   // GLOBAL
-  input CLK,
-  input RST,
+  input  wire  CLK,
+  input  wire  RST,
 
   // CONTROL
-  input      START,
-  output reg READY,
-
-  input W_IN_ENABLE,  // for j in 0 to N-1
-  input P_IN_ENABLE,  // for j in 0 to N-1
-
-  output reg W_OUT_ENABLE,  // for j in 0 to N-1
-  output reg P_OUT_ENABLE,  // for j in 0 to N-1
+  input  wire  START,
+  output logic READY,
+  input  wire  W_IN_ENABLE,
+  input  wire  P_IN_ENABLE,
+  output logic W_OUT_ENABLE,
+  output logic P_OUT_ENABLE,
 
   // DATA
-  input [DATA_SIZE-1:0] SIZE_R_IN,
-  input [DATA_SIZE-1:0] SIZE_N_IN,
-
-  input [DATA_SIZE-1:0] W_IN,
-  input [DATA_SIZE-1:0] P_IN,
-
-  output reg [DATA_SIZE-1:0] P_OUT
+  input  wire  [CONTROL_SIZE-1:0] SIZE_N_IN,
+  input  wire  [DATA_SIZE-1:0] W_IN,
+  input  wire  [DATA_SIZE-1:0] P_IN,
+  output logic [DATA_SIZE-1:0] P_OUT
 );
+
+  import accelerator_arithmetic_verilog_pkg::*;
+  import accelerator_core_verilog_pkg::*;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functionality
+  //////////////////////////////////////////////////////////////////////////////
+
+  // p[j] = (1-sum(w))*p[j]+w[j]. P_OUT_ENABLE qualifies results.
+  // Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   //////////////////////////////////////////////////////////////////////////////
   // Types
   //////////////////////////////////////////////////////////////////////////////
 
-  parameter [2:0] STARTER_STATE = 0;
-  parameter [2:0] VECTOR_MULTIPLIER_STATE = 1;
-  parameter [2:0] VECTOR_ADDER_STATE = 2;
-  parameter [2:0] VECTOR_SUMMATION_STATE = 3;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
-
-  parameter ZERO_CONTROL = 0;
-  parameter ONE_CONTROL = 1;
-  parameter TWO_CONTROL = 2;
-  parameter THREE_CONTROL = 3;
-
-  parameter ZERO_DATA = 0;
-  parameter ONE_DATA = 1;
-  parameter TWO_DATA = 2;
-  parameter THREE_DATA = 3;
-
-  parameter FULL = 1;
-  parameter EMPTY = 0;
-
-  parameter EULER = 0;
+  localparam integer MAX_DIM = 2**CONTROL_SIZE-1;
+  typedef enum logic [2:0] {
+    STARTER_STATE,
+    INPUT_STATE,
+    CLEAR_STATE,
+    SUM_STATE,
+    OUTPUT_STATE
+  } controller_fsm;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
 
-  // Finite State Machine
-  reg  [          2:0] controller_ctrl_fsm_int;
+  controller_fsm state;
+  logic [$clog2(MAX_DIM+1)-1:0] len_n;
+  logic [$clog2(MAX_DIM+1)-1:0] idx_j;
+  logic [$clog2(MAX_DIM+1)-1:0] count_w;
+  logic [$clog2(MAX_DIM+1)-1:0] count_p;
 
-  // VECTOR SUMMATION
-  // CONTROL
-  wire                 start_vector_summation;
-  wire                 ready_vector_summation;
-  wire                 data_in_vector_enable_vector_summation;
-  wire                 data_in_scalar_enable_vector_summation;
-  wire                 data_out_vector_enable_vector_summation;
-  wire                 data_out_scalar_enable_vector_summation;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_in_vector_summation;
-  wire [DATA_SIZE-1:0] length_in_vector_summation;
-  wire [DATA_SIZE-1:0] data_in_vector_summation;
-  wire [DATA_SIZE-1:0] data_out_vector_summation;
-
-  // VECTOR ADDER
-  // CONTROL
-  wire                 start_vector_float_adder;
-  wire                 ready_vector_float_adder;
-  wire                 operation_vector_float_adder;
-  wire                 data_a_in_enable_vector_float_adder;
-  wire                 data_b_in_enable_vector_float_adder;
-  wire                 data_out_enable_vector_float_adder;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_in_vector_float_adder;
-  wire [DATA_SIZE-1:0] data_a_in_vector_float_adder;
-  wire [DATA_SIZE-1:0] data_b_in_vector_float_adder;
-  wire [DATA_SIZE-1:0] data_out_vector_float_adder;
-
-  // VECTOR MULTIPLIER
-  // CONTROL
-  wire                 start_vector_float_multiplier;
-  wire                 ready_vector_float_multiplier;
-  wire                 data_a_in_enable_vector_float_multiplier;
-  wire                 data_b_in_enable_vector_float_multiplier;
-  wire                 data_out_enable_vector_float_multiplier;
-
-  // DATA
-  wire [DATA_SIZE-1:0] size_in_vector_float_multiplier;
-  wire [DATA_SIZE-1:0] data_a_in_vector_float_multiplier;
-  wire [DATA_SIZE-1:0] data_b_in_vector_float_multiplier;
-  wire [DATA_SIZE-1:0] data_out_vector_float_multiplier;
+  dnc_word total;
+  dnc_word w_buf [0:MAX_DIM-1];
+  dnc_word p_buf [0:MAX_DIM-1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // p(t;j) = (1 - summation(w(t;j))[i in 1 to N])·p(t-1;j) + w(t;j)
-  // p(t=0) = 0
-
-  // CONTROL
-  always @(posedge CLK or posedge RST) begin
+  always @(posedge CLK or negedge RST) begin : ctrl_fsm
     if (RST == 1'b0) begin
-      // Data Outputs
-      P_OUT <= ZERO_DATA;
-
-      // Control Outputs
+      state <= STARTER_STATE;
       READY <= 1'b0;
+      W_OUT_ENABLE <= 1'b0;
+      P_OUT_ENABLE <= 1'b0;
+      P_OUT <= ZERO_DATA;
+      idx_j <= 0;
+      len_n <= 0;
+      count_w <= 0;
+      count_p <= 0;
     end else begin
-      case (controller_ctrl_fsm_int)
-        STARTER_STATE: begin  // STEP 0
-          // Control Outputs
-          READY <= 1'b0;
+      READY <= 1'b0;
+      W_OUT_ENABLE <= 1'b0;
+      P_OUT_ENABLE <= 1'b0;
+      case (state)
 
+        STARTER_STATE: begin
           if (START == 1'b1) begin
-            // FSM Control
-            controller_ctrl_fsm_int <= VECTOR_MULTIPLIER_STATE;
+            len_n <= SIZE_N_IN;
+            idx_j <= 0;
+            if (SIZE_N_IN == 0) begin
+              READY <= 1'b1;
+            end else begin
+              count_w <= 0;
+              W_OUT_ENABLE <= 1'b1;
+              count_p <= 0;
+              state <= INPUT_STATE;
+            end
           end
         end
 
-        VECTOR_MULTIPLIER_STATE: begin  // STEP 1
+        INPUT_STATE: begin
+          if (count_w < len_n && W_IN_ENABLE == 1'b1) begin
+            w_buf[count_w] <= W_IN;
+            count_w <= count_w + 1;
+            if (count_w + 1 < len_n) begin
+              W_OUT_ENABLE <= 1'b1;
+            end
+          end
+          if (count_p < len_n && P_IN_ENABLE == 1'b1) begin
+            p_buf[count_p] <= P_IN;
+            count_p <= count_p + 1;
+          end
+          if (count_w == len_n && count_p == len_n) begin
+            state <= CLEAR_STATE;
+          end
         end
 
-        VECTOR_ADDER_STATE: begin  // STEP 2
+        CLEAR_STATE: begin
+          total <= ZERO_DATA;
+          state <= SUM_STATE;
         end
 
-        VECTOR_SUMMATION_STATE: begin  // STEP 3
+        SUM_STATE: begin
+          total <= fp_add(total, w_buf[idx_j]);
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= OUTPUT_STATE;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
         end
-        default: begin
-          // FSM Control
-          controller_ctrl_fsm_int <= STARTER_STATE;
+
+        OUTPUT_STATE: begin
+          P_OUT <= fp_add(fp_mul(fp_sub(ONE_DATA, total), p_buf[idx_j]), w_buf[idx_j]);
+          P_OUT_ENABLE <= 1'b1;
+          if (idx_j + 1 == len_n) begin
+            idx_j <= 0;
+            state <= STARTER_STATE;
+            READY <= 1'b1;
+          end else begin
+            idx_j <= idx_j + 1;
+          end
         end
+
+        default: state <= STARTER_STATE;
       endcase
     end
   end
-
-  // VECTOR SUMMATION
-  accelerator_vector_summation #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_summation (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_vector_summation),
-    .READY(ready_vector_summation),
-
-    .DATA_IN_VECTOR_ENABLE (data_in_vector_enable_vector_summation),
-    .DATA_IN_SCALAR_ENABLE (data_in_scalar_enable_vector_summation),
-    .DATA_OUT_VECTOR_ENABLE(data_out_vector_enable_vector_summation),
-    .DATA_OUT_SCALAR_ENABLE(data_out_scalar_enable_vector_summation),
-
-    // DATA
-    .SIZE_IN  (size_in_vector_summation),
-    .LENGTH_IN(length_in_vector_summation),
-    .DATA_IN  (data_in_vector_summation),
-    .DATA_OUT (data_out_vector_summation)
-  );
-
-  // VECTOR ADDER
-  accelerator_vector_float_adder #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_float_adder (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_vector_float_adder),
-    .READY(ready_vector_float_adder),
-
-    .OPERATION(operation_vector_float_adder),
-
-    .DATA_A_IN_ENABLE(data_a_in_enable_vector_float_adder),
-    .DATA_B_IN_ENABLE(data_b_in_enable_vector_float_adder),
-    .DATA_OUT_ENABLE (data_out_enable_vector_float_adder),
-
-    // DATA
-    .SIZE_IN  (size_in_vector_float_adder),
-    .DATA_A_IN(data_a_in_vector_float_adder),
-    .DATA_B_IN(data_b_in_vector_float_adder),
-    .DATA_OUT (data_out_vector_float_adder)
-  );
-
-  // VECTOR MULTIPLIER
-  accelerator_vector_float_multiplier #(
-    .DATA_SIZE   (DATA_SIZE),
-    .CONTROL_SIZE(CONTROL_SIZE)
-  ) vector_float_multiplier (
-    // GLOBAL
-    .CLK(CLK),
-    .RST(RST),
-
-    // CONTROL
-    .START(start_vector_float_multiplier),
-    .READY(ready_vector_float_multiplier),
-
-    .DATA_A_IN_ENABLE(data_a_in_enable_vector_float_multiplier),
-    .DATA_B_IN_ENABLE(data_b_in_enable_vector_float_multiplier),
-    .DATA_OUT_ENABLE (data_out_enable_vector_float_multiplier),
-
-    // DATA
-    .SIZE_IN  (size_in_vector_float_multiplier),
-    .DATA_A_IN(data_a_in_vector_float_multiplier),
-    .DATA_B_IN(data_b_in_vector_float_multiplier),
-    .DATA_OUT (data_out_vector_float_multiplier)
-  );
 
 endmodule

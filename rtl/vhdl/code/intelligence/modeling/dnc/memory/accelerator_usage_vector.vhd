@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,13 +42,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.accelerator_arithmetic_pkg.all;
-use work.accelerator_math_pkg.all;
+use work.accelerator_arithmetic_vhdl_pkg.all;
+use work.accelerator_core_vhdl_pkg.all;
 
 entity accelerator_usage_vector is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -84,154 +84,34 @@ architecture accelerator_usage_vector_architecture of accelerator_usage_vector i
   -- Functionality
   ------------------------------------------------------------------------------
 
-  -- Inputs:
-  -- U_IN   [N]
-  -- W_IN   [N]
-  -- PSI_IN [N]
-
-  -- Outputs:
-  -- U_OUT [N]
-
-  -- States:
-  -- INPUT_N_STATE, CLEAN_IN_N_STATE
-
-  -- OUTPUT_N_STATE, CLEAN_OUT_N_STATE
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  -- u[j] = (u[j]+w[j]-u[j]*w[j])*psi[j]. U_OUT_ENABLE qualifies results.
+  -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  -- Input
-  type controller_in_fsm is (
-    STARTER_STATE,                      -- STEP 0
-    INPUT_STATE,                        -- STEP 1
-    CLEAN_STATE                         -- STEP 2
-    );
-
-  -- Ops
-  type controller_first_vector_float_adder_fsm is (
-    STARTER_FIRST_VECTOR_FLOAT_ADDER_STATE,  -- STEP 0
-    INPUT_FIRST_VECTOR_FLOAT_ADDER_STATE,    -- STEP 1
-    CLEAN_FIRST_VECTOR_FLOAT_ADDER_STATE     -- STEP 2
-    );
-
-  type controller_first_vector_float_multiplier_fsm is (
-    STARTER_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE,  -- STEP 0
-    INPUT_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE,    -- STEP 1
-    CLEAN_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE     -- STEP 2
-    );
-
-  type controller_second_vector_float_adder_fsm is (
-    STARTER_SECOND_VECTOR_FLOAT_ADDER_STATE,  -- STEP 0
-    INPUT_SECOND_VECTOR_FLOAT_ADDER_STATE,    -- STEP 1
-    CLEAN_SECOND_VECTOR_FLOAT_ADDER_STATE     -- STEP 2
-    );
-
-  type controller_second_vector_float_multiplier_fsm is (
-    STARTER_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE,  -- STEP 0
-    INPUT_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE,    -- STEP 1
-    CLEAN_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE     -- STEP 2
-    );
-
-  -- Output
-  type controller_u_out_fsm is (
-    STARTER_U_OUT_STATE,                -- STEP 0
-    CLEAN_U_OUT_J_STATE,                -- STEP 1
-    OUTPUT_U_OUT_J_STATE                -- STEP 2
+  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  type controller_fsm is (
+    STARTER_STATE,
+    INPUT_STATE,
+    OUTPUT_STATE
     );
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  -- Input
-  signal controller_in_fsm_int : controller_in_fsm;
+  signal state : controller_fsm;
+  signal len_n : natural range 0 to MAX_DIM;
+  signal idx_j : natural range 0 to MAX_DIM;
+  signal count_u : natural range 0 to MAX_DIM;
+  signal count_w : natural range 0 to MAX_DIM;
+  signal count_psi : natural range 0 to MAX_DIM;
 
-  -- Ops
-  signal controller_first_vector_float_adder_fsm_int       : controller_first_vector_float_adder_fsm;
-  signal controller_first_vector_float_multiplier_fsm_int  : controller_first_vector_float_multiplier_fsm;
-  signal controller_second_vector_float_adder_fsm_int      : controller_second_vector_float_adder_fsm;
-  signal controller_second_vector_float_multiplier_fsm_int : controller_second_vector_float_multiplier_fsm;
-
-  -- Output
-  signal controller_u_out_fsm_int : controller_u_out_fsm;
-
-  -- Buffer
-  -- Input
-  signal vector_u_in_int   : vector_buffer;
-  signal vector_w_in_int   : vector_buffer;
-  signal vector_psi_in_int : vector_buffer;
-
-  -- Ops
-  signal vector_operation_int : vector_buffer;
-
-  -- Output
-  signal vector_u_out_int : vector_buffer;
-
-  -- Control Internal - Index
-  -- Input
-  signal index_j_in_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  -- Ops
-  signal index_vector_float_multiplier_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal index_vector_float_adder_loop      : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  -- Output
-  signal index_j_u_out_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  -- Control Internal - Enable
-  -- Input
-  signal data_u_in_enable_int   : std_logic;
-  signal data_w_in_enable_int   : std_logic;
-  signal data_psi_in_enable_int : std_logic;
-
-  signal data_in_enable_int : std_logic;
-
-  -- Ops
-  signal data_first_vector_float_adder_enable_int       : std_logic;
-  signal data_first_vector_float_multiplier_enable_int  : std_logic;
-  signal data_second_vector_float_adder_enable_int      : std_logic;
-  signal data_second_vector_float_multiplier_enable_int : std_logic;
-
-  -- FLOAT VECTOR ADDER
-  -- CONTROL
-  signal start_vector_float_adder : std_logic;
-  signal ready_vector_float_adder : std_logic;
-
-  signal operation_vector_float_adder : std_logic;
-
-  signal data_a_in_enable_vector_float_adder : std_logic;
-  signal data_b_in_enable_vector_float_adder : std_logic;
-
-  signal data_out_enable_vector_float_adder : std_logic;
-
-  -- DATA
-  signal size_in_vector_float_adder   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_float_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_float_adder : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_float_adder  : std_logic_vector(DATA_SIZE-1 downto 0);
-
-  -- FLOAT VECTOR MULTIPLIER
-  -- CONTROL
-  signal start_vector_float_multiplier : std_logic;
-  signal ready_vector_float_multiplier : std_logic;
-
-  signal data_a_in_enable_vector_float_multiplier : std_logic;
-  signal data_b_in_enable_vector_float_multiplier : std_logic;
-
-  signal data_out_enable_vector_float_multiplier : std_logic;
-
-  -- DATA
-  signal size_in_vector_float_multiplier   : std_logic_vector(CONTROL_SIZE-1 downto 0);
-  signal data_a_in_vector_float_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_b_in_vector_float_multiplier : std_logic_vector(DATA_SIZE-1 downto 0);
-  signal data_out_vector_float_multiplier  : std_logic_vector(DATA_SIZE-1 downto 0);
+  signal u_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal w_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal psi_buf : dnc_buffer(0 to MAX_DIM-1);
 
 begin
 
@@ -239,609 +119,80 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  -- u(t;j) = (u(t-1;j) + w(t-1;j) - u(t-1;j) o w(t-1;j)) o psi(t;j)
-
-  -- INPUT CONTROL
-  in_fsm : process(CLK, RST)
+  ctrl_fsm : process(CLK, RST)
   begin
     if (RST = '0') then
-      -- Control Outputs
+      state <= STARTER_STATE;
+      READY <= '0';
       U_OUT_ENABLE <= '0';
       W_OUT_ENABLE <= '0';
-
-      -- Control Internal
-      index_j_in_loop <= ZERO_CONTROL;
-
-      data_u_in_enable_int <= '0';
-      data_w_in_enable_int <= '0';
-
-      data_in_enable_int <= '0';
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_in_fsm_int is
-        when STARTER_STATE =>           -- STEP 0
-          if (START = '1') then
-            -- Control Outputs
-            U_OUT_ENABLE <= '1';
-            W_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= ZERO_CONTROL;
-
-            data_u_in_enable_int <= '0';
-            data_w_in_enable_int <= '0';
-
-            data_in_enable_int <= '0';
-
-            -- FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
-          else
-            -- Control Outputs
-            U_OUT_ENABLE <= '0';
-            W_OUT_ENABLE <= '0';
-          end if;
-
-        when INPUT_STATE =>             -- STEP 1
-
-          if (U_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_u_in_int(to_integer(unsigned(index_j_in_loop))) <= U_IN;
-
-            -- Control Internal
-            data_u_in_enable_int <= '1';
-          end if;
-
-          if (W_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_w_in_int(to_integer(unsigned(index_j_in_loop))) <= W_IN;
-
-            -- Control Internal
-            data_w_in_enable_int <= '1';
-          end if;
-
-          if (PSI_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_psi_in_int(to_integer(unsigned(index_j_in_loop))) <= PSI_IN;
-
-            -- Control Internal
-            data_psi_in_enable_int <= '1';
-          end if;
-
-          -- Control Outputs
-          U_OUT_ENABLE   <= '0';
-          W_OUT_ENABLE   <= '0';
-          PSI_OUT_ENABLE <= '0';
-
-          if (data_u_in_enable_int = '1' and data_w_in_enable_int = '1' and data_psi_in_enable_int = '1') then
-            -- Control Internal
-            data_u_in_enable_int   <= '0';
-            data_w_in_enable_int   <= '0';
-            data_psi_in_enable_int <= '0';
-
-            -- FSM Control
-            controller_in_fsm_int <= CLEAN_STATE;
-          end if;
-
-        when CLEAN_STATE =>             -- STEP 2
-
-          if (unsigned(index_j_in_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Control Outputs
-            U_OUT_ENABLE   <= '1';
-            W_OUT_ENABLE   <= '1';
-            PSI_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= ZERO_CONTROL;
-
-            data_in_enable_int <= '1';
-
-            -- FSM Control
-            controller_in_fsm_int <= STARTER_STATE;
-          elsif (unsigned(index_j_in_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Control Outputs
-            U_OUT_ENABLE   <= '1';
-            W_OUT_ENABLE   <= '1';
-            PSI_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_in_loop <= std_logic_vector(unsigned(index_j_in_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_in_fsm_int <= INPUT_STATE;
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_in_fsm_int <= STARTER_STATE;
-      end case;
-    end if;
-  end process;
-
-  -- OPS CONTROL
-  first_vector_float_adder_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Control Internal
-      data_a_in_enable_vector_float_adder <= '0';
-      data_b_in_enable_vector_float_adder <= '0';
-
-      data_first_vector_float_adder_enable_int <= '0';
-
-      index_vector_float_adder_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_first_vector_float_adder_fsm_int is
-        when STARTER_FIRST_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 0
-          -- Control Internal
-          data_a_in_enable_vector_float_adder <= '0';
-          data_b_in_enable_vector_float_adder <= '0';
-
-          data_first_vector_float_adder_enable_int <= '0';
-
-          if (data_u_in_enable_int = '1' and data_u_in_enable_int = '1') then
-            -- Data Inputs
-            operation_vector_float_adder <= '0';
-
-            size_in_vector_float_adder <= SIZE_N_IN;
-
-            -- Control Internal
-            index_vector_float_adder_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_first_vector_float_adder_fsm_int <= INPUT_FIRST_VECTOR_FLOAT_ADDER_STATE;
-          end if;
-
-        when INPUT_FIRST_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 1
-
-          -- Data Inputs
-          data_a_in_vector_float_adder <= vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop)));
-          data_b_in_vector_float_adder <= vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop)));
-
-          -- Control Internal
-          if (unsigned(index_vector_float_adder_loop) = unsigned(ZERO_CONTROL) and unsigned(index_vector_float_adder_loop) = unsigned(ZERO_CONTROL)) then
-            start_vector_float_adder <= '1';
-          end if;
-
-          data_a_in_enable_vector_float_adder <= '1';
-          data_b_in_enable_vector_float_adder <= '1';
-
-          -- FSM Control
-          controller_first_vector_float_adder_fsm_int <= CLEAN_FIRST_VECTOR_FLOAT_ADDER_STATE;
-
-        when CLEAN_FIRST_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 2
-
-          if (data_out_enable_vector_float_adder = '1' and data_out_enable_vector_float_adder = '1') then
-            if (unsigned(index_vector_float_adder_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop))) <= data_out_vector_float_adder;
-
-              -- Control Internal
-              data_first_vector_float_adder_enable_int <= '1';
-
-              index_vector_float_adder_loop <= ZERO_CONTROL;
-
-              -- FSM Control
-              controller_first_vector_float_adder_fsm_int <= STARTER_FIRST_VECTOR_FLOAT_ADDER_STATE;
-            elsif (unsigned(index_vector_float_adder_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop))) <= data_out_vector_float_adder;
-
-              -- Control Internal
-              index_vector_float_adder_loop <= std_logic_vector(unsigned(index_vector_float_adder_loop) + unsigned(ONE_CONTROL));
-
-              -- FSM Control
-              controller_first_vector_float_adder_fsm_int <= INPUT_FIRST_VECTOR_FLOAT_ADDER_STATE;
-            end if;
-          else
-            -- Control Internal
-            start_vector_float_adder <= '0';
-
-            data_a_in_enable_vector_float_adder <= '0';
-            data_b_in_enable_vector_float_adder <= '0';
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_first_vector_float_adder_fsm_int <= STARTER_FIRST_VECTOR_FLOAT_ADDER_STATE;
-      end case;
-    end if;
-  end process;
-
-  first_vector_float_multiplier_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Control Internal
-      data_a_in_enable_vector_float_multiplier <= '0';
-      data_b_in_enable_vector_float_multiplier <= '0';
-
-      data_first_vector_float_multiplier_enable_int <= '0';
-
-      index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_first_vector_float_multiplier_fsm_int is
-        when STARTER_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 0
-          -- Control Internal
-          data_a_in_enable_vector_float_multiplier <= '0';
-          data_b_in_enable_vector_float_multiplier <= '0';
-
-          data_first_vector_float_multiplier_enable_int <= '0';
-
-          if (data_u_in_enable_int = '1' and data_u_in_enable_int = '1') then
-            -- Data Inputs
-            size_in_vector_float_multiplier <= SIZE_N_IN;
-
-            -- Control Internal
-            index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_first_vector_float_multiplier_fsm_int <= INPUT_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE;
-          end if;
-
-        when INPUT_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 1
-
-          -- Data Inputs
-          data_a_in_vector_float_multiplier <= vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop)));
-          data_b_in_vector_float_multiplier <= vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop)));
-
-          -- Control Internal
-          if (unsigned(index_vector_float_multiplier_loop) = unsigned(ZERO_CONTROL) and unsigned(index_vector_float_multiplier_loop) = unsigned(ZERO_CONTROL)) then
-            start_vector_float_multiplier <= '1';
-          end if;
-
-          data_a_in_enable_vector_float_multiplier <= '1';
-          data_b_in_enable_vector_float_multiplier <= '1';
-
-          -- FSM Control
-          controller_first_vector_float_multiplier_fsm_int <= CLEAN_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE;
-
-        when CLEAN_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 2
-
-          if (data_out_enable_vector_float_multiplier = '1' and data_out_enable_vector_float_multiplier = '1') then
-            if (unsigned(index_vector_float_multiplier_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop))) <= data_out_vector_float_multiplier;
-
-              -- Control Internal
-              data_first_vector_float_multiplier_enable_int <= '1';
-
-              index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-              -- FSM Control
-              controller_first_vector_float_multiplier_fsm_int <= STARTER_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE;
-            elsif (unsigned(index_vector_float_multiplier_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop))) <= data_out_vector_float_multiplier;
-
-              -- Control Internal
-              index_vector_float_multiplier_loop <= std_logic_vector(unsigned(index_vector_float_multiplier_loop) + unsigned(ONE_CONTROL));
-
-              -- FSM Control
-              controller_first_vector_float_multiplier_fsm_int <= INPUT_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE;
-            end if;
-          else
-            -- Control Internal
-            start_vector_float_multiplier <= '0';
-
-            data_a_in_enable_vector_float_multiplier <= '0';
-            data_b_in_enable_vector_float_multiplier <= '0';
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_first_vector_float_multiplier_fsm_int <= STARTER_FIRST_VECTOR_FLOAT_MULTIPLIER_STATE;
-      end case;
-    end if;
-  end process;
-
-  second_vector_float_adder_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Control Internal
-      data_a_in_enable_vector_float_adder <= '0';
-      data_b_in_enable_vector_float_adder <= '0';
-
-      data_second_vector_float_adder_enable_int <= '0';
-
-      index_vector_float_adder_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_second_vector_float_adder_fsm_int is
-        when STARTER_SECOND_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 0
-          -- Control Internal
-          data_a_in_enable_vector_float_adder <= '0';
-          data_b_in_enable_vector_float_adder <= '0';
-
-          data_second_vector_float_adder_enable_int <= '0';
-
-          if (data_u_in_enable_int = '1' and data_u_in_enable_int = '1') then
-            -- Data Inputs
-            operation_vector_float_adder <= '0';
-
-            size_in_vector_float_adder <= SIZE_N_IN;
-
-            -- Control Internal
-            index_vector_float_adder_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_second_vector_float_adder_fsm_int <= INPUT_SECOND_VECTOR_FLOAT_ADDER_STATE;
-          end if;
-
-        when INPUT_SECOND_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 1
-
-          -- Data Inputs
-          data_a_in_vector_float_adder <= vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop)));
-          data_b_in_vector_float_adder <= vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop)));
-
-          -- Control Internal
-          if (unsigned(index_vector_float_adder_loop) = unsigned(ZERO_CONTROL) and unsigned(index_vector_float_adder_loop) = unsigned(ZERO_CONTROL)) then
-            start_vector_float_adder <= '1';
-          end if;
-
-          data_a_in_enable_vector_float_adder <= '1';
-          data_b_in_enable_vector_float_adder <= '1';
-
-          -- FSM Control
-          controller_second_vector_float_adder_fsm_int <= CLEAN_SECOND_VECTOR_FLOAT_ADDER_STATE;
-
-        when CLEAN_SECOND_VECTOR_FLOAT_ADDER_STATE =>  -- STEP 2
-
-          if (data_out_enable_vector_float_adder = '1' and data_out_enable_vector_float_adder = '1') then
-            if (unsigned(index_vector_float_adder_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop))) <= data_out_vector_float_adder;
-
-              -- Control Internal
-              data_second_vector_float_adder_enable_int <= '1';
-
-              index_vector_float_adder_loop <= ZERO_CONTROL;
-
-              -- FSM Control
-              controller_second_vector_float_adder_fsm_int <= STARTER_SECOND_VECTOR_FLOAT_ADDER_STATE;
-            elsif (unsigned(index_vector_float_adder_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_adder_loop))) <= data_out_vector_float_adder;
-
-              -- Control Internal
-              index_vector_float_adder_loop <= std_logic_vector(unsigned(index_vector_float_adder_loop) + unsigned(ONE_CONTROL));
-
-              -- FSM Control
-              controller_second_vector_float_adder_fsm_int <= INPUT_SECOND_VECTOR_FLOAT_ADDER_STATE;
-            end if;
-          else
-            -- Control Internal
-            start_vector_float_adder <= '0';
-
-            data_a_in_enable_vector_float_adder <= '0';
-            data_b_in_enable_vector_float_adder <= '0';
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_second_vector_float_adder_fsm_int <= STARTER_SECOND_VECTOR_FLOAT_ADDER_STATE;
-      end case;
-    end if;
-  end process;
-
-  second_vector_float_multiplier_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Control Internal
-      data_a_in_enable_vector_float_multiplier <= '0';
-      data_b_in_enable_vector_float_multiplier <= '0';
-
-      data_second_vector_float_multiplier_enable_int <= '0';
-
-      index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_second_vector_float_multiplier_fsm_int is
-        when STARTER_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 0
-          -- Control Internal
-          data_a_in_enable_vector_float_multiplier <= '0';
-          data_b_in_enable_vector_float_multiplier <= '0';
-
-          data_second_vector_float_multiplier_enable_int <= '0';
-
-          if (data_u_in_enable_int = '1' and data_u_in_enable_int = '1') then
-            -- Data Inputs
-            size_in_vector_float_multiplier <= SIZE_N_IN;
-
-            -- Control Internal
-            index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_second_vector_float_multiplier_fsm_int <= INPUT_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE;
-          end if;
-
-        when INPUT_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 1
-
-          -- Data Inputs
-          data_a_in_vector_float_multiplier <= vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop)));
-          data_b_in_vector_float_multiplier <= vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop)));
-
-          -- Control Internal
-          if (unsigned(index_vector_float_multiplier_loop) = unsigned(ZERO_CONTROL) and unsigned(index_vector_float_multiplier_loop) = unsigned(ZERO_CONTROL)) then
-            start_vector_float_multiplier <= '1';
-          end if;
-
-          data_a_in_enable_vector_float_multiplier <= '1';
-          data_b_in_enable_vector_float_multiplier <= '1';
-
-          -- FSM Control
-          controller_second_vector_float_multiplier_fsm_int <= CLEAN_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE;
-
-        when CLEAN_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE =>  -- STEP 2
-
-          if (data_out_enable_vector_float_multiplier = '1' and data_out_enable_vector_float_multiplier = '1') then
-            if (unsigned(index_vector_float_multiplier_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop))) <= data_out_vector_float_multiplier;
-
-              -- Control Internal
-              data_second_vector_float_multiplier_enable_int <= '1';
-
-              index_vector_float_multiplier_loop <= ZERO_CONTROL;
-
-              -- FSM Control
-              controller_second_vector_float_multiplier_fsm_int <= STARTER_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE;
-            elsif (unsigned(index_vector_float_multiplier_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-              -- Data Internal
-              vector_operation_int(to_integer(unsigned(index_vector_float_multiplier_loop))) <= data_out_vector_float_multiplier;
-
-              -- Control Internal
-              index_vector_float_multiplier_loop <= std_logic_vector(unsigned(index_vector_float_multiplier_loop) + unsigned(ONE_CONTROL));
-
-              -- FSM Control
-              controller_second_vector_float_multiplier_fsm_int <= INPUT_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE;
-            end if;
-          else
-            -- Control Internal
-            start_vector_float_multiplier <= '0';
-
-            data_a_in_enable_vector_float_multiplier <= '0';
-            data_b_in_enable_vector_float_multiplier <= '0';
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_second_vector_float_multiplier_fsm_int <= STARTER_SECOND_VECTOR_FLOAT_MULTIPLIER_STATE;
-      end case;
-    end if;
-  end process;
-
-  -- OUTPUT CONTROL
-  u_out_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Data Outputs
+      PSI_OUT_ENABLE <= '0';
       U_OUT <= ZERO_DATA;
-
-      -- Control Outputs
+      idx_j <= 0;
+      len_n <= 0;
+      count_u <= 0;
+      count_w <= 0;
+      count_psi <= 0;
+    elsif rising_edge(CLK) then
       READY <= '0';
-
       U_OUT_ENABLE <= '0';
+      W_OUT_ENABLE <= '0';
+      PSI_OUT_ENABLE <= '0';
+      case state is
 
-      -- Control Internal
-      index_j_u_out_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_u_out_fsm_int is
-        when STARTER_U_OUT_STATE =>     -- STEP 0
-          if (data_in_enable_int = '1') then
-            -- Data Internal
-
-            -- Control Internal
-            index_j_u_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_u_out_fsm_int <= CLEAN_U_OUT_J_STATE;
+        when STARTER_STATE =>
+          if (START = '1') then
+            len_n <= to_integer(unsigned(SIZE_N_IN));
+            idx_j <= 0;
+            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
+              READY <= '1';
+            else
+              count_u <= 0;
+              count_w <= 0;
+              W_OUT_ENABLE <= '1';
+              count_psi <= 0;
+              PSI_OUT_ENABLE <= '1';
+              state <= INPUT_STATE;
+            end if;
           end if;
 
-        when CLEAN_U_OUT_J_STATE =>     -- STEP 1
-          -- Control Outputs
-          U_OUT_ENABLE <= '0';
+        when INPUT_STATE =>
+          if (count_u < len_n and U_IN_ENABLE = '1') then
+            u_buf(count_u) <= U_IN;
+            count_u <= count_u + 1;
+          end if;
+          if (count_w < len_n and W_IN_ENABLE = '1') then
+            w_buf(count_w) <= W_IN;
+            count_w <= count_w + 1;
+            if (count_w + 1 < len_n) then
+              W_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_psi < len_n and PSI_IN_ENABLE = '1') then
+            psi_buf(count_psi) <= PSI_IN;
+            count_psi <= count_psi + 1;
+            if (count_psi + 1 < len_n) then
+              PSI_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_u = len_n and count_w = len_n and count_psi = len_n) then
+            state <= OUTPUT_STATE;
+          end if;
 
-          -- FSM Control
-          controller_u_out_fsm_int <= OUTPUT_U_OUT_J_STATE;
-
-        when OUTPUT_U_OUT_J_STATE =>    -- STEP 2
-
-          if (unsigned(index_j_u_out_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            U_OUT <= vector_u_out_int(to_integer(unsigned(index_j_u_out_loop)));
-
-            -- Control Outputs
+        when OUTPUT_STATE =>
+          U_OUT <= fp_mul(fp_sub(fp_add(u_buf(idx_j), w_buf(idx_j)), fp_mul(u_buf(idx_j), w_buf(idx_j))), psi_buf(idx_j));
+          U_OUT_ENABLE <= '1';
+          if (idx_j + 1 = len_n) then
+            idx_j <= 0;
+            state <= STARTER_STATE;
             READY <= '1';
-
-            U_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_u_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_u_out_fsm_int <= STARTER_U_OUT_STATE;
-          elsif (unsigned(index_j_u_out_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            U_OUT <= vector_u_out_int(to_integer(unsigned(index_j_u_out_loop)));
-
-            -- Control Outputs
-            U_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_u_out_loop <= std_logic_vector(unsigned(index_j_u_out_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_u_out_fsm_int <= CLEAN_U_OUT_J_STATE;
+          else
+            idx_j <= idx_j + 1;
           end if;
 
-        when others =>
-          -- FSM Control
-          controller_u_out_fsm_int <= STARTER_U_OUT_STATE;
+        when others => state <= STARTER_STATE;
       end case;
     end if;
   end process;
-
-  -- FLOAT VECTOR ADDER
-  vector_float_adder : accelerator_vector_float_adder
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_vector_float_adder,
-      READY => ready_vector_float_adder,
-
-      OPERATION => operation_vector_float_adder,
-
-      DATA_A_IN_ENABLE => data_a_in_enable_vector_float_adder,
-      DATA_B_IN_ENABLE => data_b_in_enable_vector_float_adder,
-
-      DATA_OUT_ENABLE => data_out_enable_vector_float_adder,
-
-      -- DATA
-      SIZE_IN   => size_in_vector_float_adder,
-      DATA_A_IN => data_a_in_vector_float_adder,
-      DATA_B_IN => data_b_in_vector_float_adder,
-      DATA_OUT  => data_out_vector_float_adder
-      );
-
-  -- FLOAT VECTOR MULTIPLIER
-  vector_float_multiplier : accelerator_vector_float_multiplier
-    generic map (
-      DATA_SIZE    => DATA_SIZE,
-      CONTROL_SIZE => CONTROL_SIZE
-      )
-    port map (
-      -- GLOBAL
-      CLK => CLK,
-      RST => RST,
-
-      -- CONTROL
-      START => start_vector_float_multiplier,
-      READY => ready_vector_float_multiplier,
-
-      DATA_A_IN_ENABLE => data_a_in_enable_vector_float_multiplier,
-      DATA_B_IN_ENABLE => data_b_in_enable_vector_float_multiplier,
-
-      DATA_OUT_ENABLE => data_out_enable_vector_float_multiplier,
-
-      -- DATA
-      SIZE_IN   => size_in_vector_float_multiplier,
-      DATA_A_IN => data_a_in_vector_float_multiplier,
-      DATA_B_IN => data_b_in_vector_float_multiplier,
-      DATA_OUT  => data_out_vector_float_multiplier
-      );
 
 end architecture;

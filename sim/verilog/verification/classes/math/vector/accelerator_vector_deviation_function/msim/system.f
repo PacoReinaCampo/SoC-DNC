@@ -42,6 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../verification/classes/application/math/vector/accelerator_vector_deviation_function/accelerator_design.sv
-
-../../../../../../../../verification/classes/library/math/vector/accelerator_vector_deviation_function/accelerator_testbench.sv
+../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../rtl/verilog/code/arithmetic/float/scalar/accelerator_scalar_float_adder.sv
+../../../../../../../../rtl/verilog/code/arithmetic/float/scalar/accelerator_scalar_float_divider.sv
+../../../../../../../../rtl/verilog/code/arithmetic/float/scalar/accelerator_scalar_float_multiplier.sv
+../../../../../../../../rtl/verilog/code/math/scalar/accelerator_scalar_cosh_function.sv
+../../../../../../../../rtl/verilog/code/math/scalar/accelerator_scalar_sinh_function.sv
+../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../verification/tasks/verilog/application/math/dnc_accelerator_math_design.sv
+../../../../../../../../verification/classes/library/dnc_accelerator_classes_pkg.sv
+../../../../../../../../verification/classes/application/math/dnc_accelerator_math_classes_design.sv
+../../../../../../../../verification/classes/library/math/dnc_accelerator_math_classes_testbench.sv

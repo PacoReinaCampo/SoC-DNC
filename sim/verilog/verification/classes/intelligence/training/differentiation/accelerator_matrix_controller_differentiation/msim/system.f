@@ -42,6 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../verification/classes/application/intelligence/training/differentiation/accelerator_matrix_controller_differentiation/accelerator_design.sv
-
-../../../../../../../../verification/classes/library/intelligence/training/differentiation/accelerator_matrix_controller_differentiation/accelerator_testbench.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv
+../../../../../../../../../rtl/verilog/code/intelligence/training/differentiation/accelerator_trainer_matrix_differentiation.sv
+../../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../../verification/tasks/verilog/application/intelligence/dnc_accelerator_intelligence_design.sv
+../../../../../../../../../verification/classes/library/dnc_accelerator_classes_pkg.sv
+../../../../../../../../../verification/classes/application/intelligence/dnc_accelerator_intelligence_classes_design.sv
+../../../../../../../../../verification/classes/library/intelligence/dnc_accelerator_intelligence_classes_testbench.sv

@@ -1,0 +1,16 @@
+../../../../../../../../../model/vhdl/code/pkg/model_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/pkg/model_math_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/pkg/model_dnc_core_vhdl_pkg.vhd
+../../../../../../../../../model/vhdl/code/arithmetic/integer/scalar/model_scalar_integer_adder.vhd
+../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/memory/model_addressing.vhd
+../../../../../../../../../model/vhdl/code/intelligence/modeling/dnc/top/model_top.vhd
+../../../../../../../../../model/vhdl/code/architecture/pu/common/model_pu.vhd
+../../../../../../../../../model/vhdl/code/architecture/soc/common/model_soc.vhd
+../../../../../../../../../model/vhdl/code/architecture/soc/interface/apb4/model_soc_apb4.vhd
+../../../../../../../../../validation/procedures/vhdl/library/dnc_model_vectors.vhd
+../../../../../../../../../validation/procedures/vhdl/application/architecture/soc/common/dnc_model_soc_steps.vhd
+../../../../../../../../../validation/procedures/vhdl/application/architecture/soc/interface/apb4/dnc_model_soc_apb4_design.vhd
+../../../../../../../../../validation/types/application/architecture/soc/common/dnc_model_soc_types_monitor.vhd
+../../../../../../../../../validation/types/application/architecture/soc/interface/apb4/dnc_model_soc_apb4_types_design.vhd
+../../../../../../../../../validation/types/library/architecture/soc/common/dnc_model_soc_types_clock.vhd
+../../../../../../../../../validation/types/library/architecture/soc/interface/apb4/dnc_model_soc_apb4_types_testbench.vhd

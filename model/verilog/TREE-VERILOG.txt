@@ -34,32 +34,54 @@ code
 │       ├── model_vector_softmax.sv
 │       └── model_vector_summation.sv
 ├── architecture
+│   ├── mpsoc
+│   │   ├── common
+│   │   │   └── model_mpsoc.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── model_mpsoc_ahb4.sv
+│   │       ├── apb4
+│   │       │   └── model_mpsoc_apb4.sv
+│   │       ├── axi4
+│   │       │   └── model_mpsoc_axi4.sv
+│   │       ├── bb
+│   │       │   └── model_mpsoc_bb.sv
+│   │       ├── tl
+│   │       │   └── model_mpsoc_tl.sv
+│   │       └── wb
+│   │           └── model_mpsoc_wb.sv
 │   ├── pu
-│   │   ├── ahb3
-│   │   │   └── model_pu_ahb3.sv
-│   │   ├── apb4
-│   │   │   └── model_pu_apb4.sv
-│   │   ├── axi4
-│   │   │   └── model_pu_axi4.sv
-│   │   ├── bb
-│   │   │   └── model_pu_bb.sv
-│   │   ├── tl
-│   │   │   └── model_pu_tl.sv
-│   │   └── wb
-│   │       └── model_pu_wb.sv
+│   │   ├── common
+│   │   │   └── model_pu.sv
+│   │   └── interface
+│   │       ├── ahb4
+│   │       │   └── model_pu_ahb4.sv
+│   │       ├── apb4
+│   │       │   └── model_pu_apb4.sv
+│   │       ├── axi4
+│   │       │   └── model_pu_axi4.sv
+│   │       ├── bb
+│   │       │   └── model_pu_bb.sv
+│   │       ├── tl
+│   │       │   └── model_pu_tl.sv
+│   │       └── wb
+│   │           └── model_pu_wb.sv
 │   └── soc
-│       ├── ahb3
-│       │   └── model_soc_ahb3.sv
-│       ├── apb4
-│       │   └── model_soc_apb4.sv
-│       ├── axi4
-│       │   └── model_soc_axi4.sv
-│       ├── bb
-│       │   └── model_soc_bb.sv
-│       ├── tl
-│       │   └── model_soc_tl.sv
-│       └── wb
-│           └── model_soc_wb.sv
+│       ├── common
+│       │   └── model_soc.sv
+│       └── interface
+│           ├── ahb4
+│           │   └── model_soc_ahb4.sv
+│           ├── apb4
+│           │   └── model_soc_apb4.sv
+│           ├── axi4
+│           │   └── model_soc_axi4.sv
+│           ├── bb
+│           │   └── model_soc_bb.sv
+│           ├── tl
+│           │   └── model_soc_tl.sv
+│           └── wb
+│               └── model_soc_wb.sv
 ├── arithmetic
 │   ├── fixed
 │   │   ├── matrix
@@ -140,25 +162,18 @@ code
 │   │   │   │   ├── model_temporal_link_matrix.sv
 │   │   │   │   └── model_usage_vector.sv
 │   │   │   ├── read_heads
-│   │   │   │   ├── model_free_gates.sv
 │   │   │   │   ├── model_read_content_weighting.sv
-│   │   │   │   ├── model_read_keys.sv
-│   │   │   │   ├── model_read_modes.sv
-│   │   │   │   ├── model_read_strengths.sv
+│   │   │   │   ├── model_read_heads.sv
 │   │   │   │   ├── model_read_vectors.sv
 │   │   │   │   └── model_read_weighting.sv
 │   │   │   ├── top
+│   │   │   │   ├── model_interface_matrix.sv
 │   │   │   │   ├── model_interface_vector.sv
 │   │   │   │   ├── model_output_vector.sv
 │   │   │   │   └── model_top.sv
 │   │   │   └── write_heads
-│   │   │       ├── model_allocation_gate.sv
-│   │   │       ├── model_erase_vector.sv
 │   │   │       ├── model_write_content_weighting.sv
-│   │   │       ├── model_write_gate.sv
-│   │   │       ├── model_write_key.sv
-│   │   │       ├── model_write_strength.sv
-│   │   │       ├── model_write_vector.sv
+│   │   │       ├── model_write_heads.sv
 │   │   │       └── model_write_weighting.sv
 │   │   ├── fnn
 │   │   │   ├── convolutional
@@ -223,11 +238,11 @@ code
 └── pkg
     ├── model_ann_controller_verilog_pkg.sv
     ├── model_arithmetic_verilog_pkg.sv
+    ├── model_dnc_core_verilog_pkg.sv
     ├── model_fnn_controller_verilog_pkg.sv
     ├── model_lstm_controller_verilog_pkg.sv
     ├── model_math_verilog_pkg.sv
-    ├── model_ntm_core_verilog_pkg.sv
     ├── model_pnn_controller_verilog_pkg.sv
     └── model_state_verilog_pkg.sv
 
-58 directories, 172 files
+71 directories, 174 files

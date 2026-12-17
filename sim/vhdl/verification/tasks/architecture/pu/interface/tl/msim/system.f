@@ -1,0 +1,13 @@
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/memory/accelerator_addressing.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_top.vhd
+../../../../../../../../../rtl/vhdl/code/architecture/pu/common/accelerator_pu.vhd
+../../../../../../../../../rtl/vhdl/code/architecture/pu/interface/tl/accelerator_pu_tl.vhd
+../../../../../../../../../verification/tasks/vhdl/library/dnc_accelerator_vectors.vhd
+../../../../../../../../../verification/tasks/vhdl/application/architecture/pu/common/dnc_accelerator_pu_steps.vhd
+../../../../../../../../../verification/tasks/vhdl/application/architecture/pu/interface/tl/dnc_accelerator_pu_tl_design.vhd
+../../../../../../../../../verification/tasks/vhdl/library/architecture/pu/common/dnc_accelerator_pu_tasks_clock.vhd
+../../../../../../../../../verification/tasks/vhdl/library/architecture/pu/interface/tl/dnc_accelerator_pu_tl_tasks_testbench.vhd

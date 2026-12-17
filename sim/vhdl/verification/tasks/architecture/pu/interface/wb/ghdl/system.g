@@ -1,0 +1,15 @@
+set -eu
+GHDL=${GHDL:-ghdl}
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/memory/accelerator_addressing.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_top.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/architecture/pu/common/accelerator_pu.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../rtl/vhdl/code/architecture/pu/interface/wb/accelerator_pu_wb.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/tasks/vhdl/library/dnc_accelerator_vectors.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/tasks/vhdl/application/architecture/pu/common/dnc_accelerator_pu_steps.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/tasks/vhdl/application/architecture/pu/interface/wb/dnc_accelerator_pu_wb_design.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/tasks/vhdl/library/architecture/pu/common/dnc_accelerator_pu_tasks_clock.vhd
+"$GHDL" -a --std=08 -frelaxed ../../../../../../../../../verification/tasks/vhdl/library/architecture/pu/interface/wb/dnc_accelerator_pu_wb_tasks_testbench.vhd

@@ -42,6 +42,13 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../validation/classes/application/algebra/matrix/accelerator_matrix_convolution/accelerator_design.sv
-
-../../../../../../../../validation/classes/library/algebra/matrix/accelerator_matrix_convolution/accelerator_testbench.sv
+../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../model/verilog/code/algebra/vector/model_dot_product.sv
+../../../../../../../../model/verilog/code/algebra/matrix/model_matrix_transpose.sv
+../../../../../../../../model/verilog/code/algebra/matrix/model_matrix_convolution.sv
+../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../../validation/tasks/verilog/application/algebra/dnc_model_algebra_design.sv
+../../../../../../../../validation/classes/library/dnc_model_classes_pkg.sv
+../../../../../../../../validation/classes/application/algebra/dnc_model_algebra_classes_design.sv
+../../../../../../../../validation/classes/library/algebra/dnc_model_algebra_classes_testbench.sv

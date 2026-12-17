@@ -42,10 +42,11 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../validation/osvvm/application/arithmetic/scalar/multiplier/accelerator_design.vhd
-../../../../../../../../validation/osvvm/application/arithmetic/scalar/multiplier/accelerator_design_pkg.vhd
-
-../../../../../../../../validation/osvvm/library/arithmetic/scalar/multiplier/accelerator_model.vhd
-../../../../../../../../validation/osvvm/library/arithmetic/scalar/multiplier/accelerator_model_pkg.vhd
-
-../../../../../../../../validation/osvvm/library/arithmetic/scalar/multiplier/accelerator_testbench.vhd
+../../../../../../../../model/vhdl/code/pkg/model_arithmetic_vhdl_pkg.vhd
+../../../../../../../../model/vhdl/code/arithmetic/integer/scalar/model_scalar_integer_adder.vhd
+../../../../../../../../model/vhdl/code/arithmetic/integer/scalar/model_scalar_integer_multiplier.vhd
+../../../../../../../../validation/procedures/vhdl/library/dnc_model_vectors.vhd
+../../../../../../../../validation/procedures/vhdl/application/arithmetic/dnc_model_arithmetic_design.vhd
+../../../../../../../../validation/osvvm/library/dnc_model_coverage_pkg.vhd
+../../../../../../../../validation/osvvm/application/arithmetic/dnc_model_arithmetic_osvvm_design.vhd
+../../../../../../../../validation/osvvm/library/arithmetic/dnc_model_arithmetic_osvvm_testbench.vhd

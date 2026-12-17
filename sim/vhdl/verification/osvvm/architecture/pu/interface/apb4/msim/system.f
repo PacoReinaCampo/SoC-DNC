@@ -1,0 +1,16 @@
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd
+../../../../../../../../../rtl/vhdl/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/memory/accelerator_addressing.vhd
+../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_top.vhd
+../../../../../../../../../rtl/vhdl/code/architecture/pu/common/accelerator_pu.vhd
+../../../../../../../../../rtl/vhdl/code/architecture/pu/interface/apb4/accelerator_pu_apb4.vhd
+../../../../../../../../../verification/procedures/vhdl/library/dnc_accelerator_vectors.vhd
+../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/common/dnc_accelerator_pu_steps.vhd
+../../../../../../../../../verification/procedures/vhdl/application/architecture/pu/interface/apb4/dnc_accelerator_pu_apb4_design.vhd
+../../../../../../../../../verification/osvvm/library/dnc_accelerator_coverage_pkg.vhd
+../../../../../../../../../verification/osvvm/application/architecture/pu/common/dnc_accelerator_pu_osvvm_monitor.vhd
+../../../../../../../../../verification/osvvm/application/architecture/pu/interface/apb4/dnc_accelerator_pu_apb4_osvvm_design.vhd
+../../../../../../../../../verification/osvvm/library/architecture/pu/common/dnc_accelerator_pu_osvvm_clock.vhd
+../../../../../../../../../verification/osvvm/library/architecture/pu/interface/apb4/dnc_accelerator_pu_apb4_osvvm_testbench.vhd

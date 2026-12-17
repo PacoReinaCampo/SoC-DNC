@@ -42,6 +42,19 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../verification/uvm/application/arithmetic/scalar/adder/accelerator_design.sv
-
-../../../../../../../../verification/uvm/application/arithmetic/scalar/adder/accelerator_testbench.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_activation_gate_vector.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_controller.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_forget_gate_vector.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_hidden_gate_vector.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_input_gate_vector.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_output_gate_vector.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_state_gate_vector.sv
+../../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../../verification/tasks/verilog/application/intelligence/dnc_accelerator_intelligence_design.sv
+../../../../../../../../../verification/tasks/verilog/library/intelligence/dnc_accelerator_intelligence_tasks_testbench.sv

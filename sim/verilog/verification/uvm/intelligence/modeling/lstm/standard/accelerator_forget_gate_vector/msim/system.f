@@ -42,8 +42,18 @@
 ##                                                                               ##
 ###################################################################################
 
-+incdir+../../../../../../../../../verification/uvm/src
-
-../../../../../../../../../verification/uvm/application/intelligence/modeling/lstm/standard/accelerator_forget_gate_vector/accelerator_design.sv
-
-../../../../../../../../../verification/uvm/library/intelligence/modeling/lstm/standard/accelerator_forget_gate_vector/accelerator_uvm_testbench.sv
++define+UVM_NO_DPI
++incdir+../../../../../../../../../../verification/uvm/src
+../../../../../../../../../../verification/uvm/src/uvm_pkg.sv
+../../../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv
+../../../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv
+../../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv
+../../../../../../../../../../rtl/verilog/code/intelligence/modeling/lstm/standard/accelerator_forget_gate_vector.sv
+../../../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../../../verification/tasks/verilog/application/intelligence/dnc_accelerator_intelligence_design.sv
+../../../../../../../../../../verification/uvm/library/dnc_accelerator_uvm_pkg.sv
+../../../../../../../../../../verification/uvm/application/intelligence/dnc_accelerator_intelligence_uvm_design.sv
+../../../../../../../../../../verification/uvm/library/intelligence/dnc_accelerator_intelligence_uvm_testbench.sv

@@ -42,6 +42,25 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/uvm/application/arithmetic/scalar/adder/accelerator_design.sv
-
-../../../../../../../verification/uvm/application/arithmetic/scalar/adder/accelerator_testbench.sv
+../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_multiplier.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/scalar/accelerator_scalar_fixed_adder.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/scalar/accelerator_scalar_fixed_divider.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/scalar/accelerator_scalar_fixed_multiplier.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/scalar/accelerator_scalar_fixed_subtractor.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/vector/accelerator_vector_fixed_adder.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/vector/accelerator_vector_fixed_divider.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/vector/accelerator_vector_fixed_multiplier.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/vector/accelerator_vector_fixed_subtractor.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/matrix/accelerator_matrix_fixed_adder.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/matrix/accelerator_matrix_fixed_divider.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/matrix/accelerator_matrix_fixed_multiplier.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/matrix/accelerator_matrix_fixed_subtractor.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/tensor/accelerator_tensor_fixed_adder.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/tensor/accelerator_tensor_fixed_divider.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/tensor/accelerator_tensor_fixed_multiplier.sv
+../../../../../../../rtl/verilog/code/arithmetic/fixed/tensor/accelerator_tensor_fixed_subtractor.sv
+../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../verification/tasks/verilog/application/arithmetic/dnc_accelerator_arithmetic_design.sv
+../../../../../../../verification/tasks/verilog/library/arithmetic/dnc_accelerator_arithmetic_tasks_testbench.sv

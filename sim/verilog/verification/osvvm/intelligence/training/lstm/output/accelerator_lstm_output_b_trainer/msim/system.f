@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../verification/osvvm/application/intelligence/training/lstm/output/accelerator_lstm_output_b_trainer/accelerator_design.vhd
-../../../../../../../../../verification/osvvm/application/intelligence/training/lstm/output/accelerator_lstm_output_b_trainer/accelerator_design_pkg.vhd
-
-../../../../../../../../../verification/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_b_trainer/accelerator_model.vhd
-../../../../../../../../../verification/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_b_trainer/accelerator_model_pkg.vhd
-
-../../../../../../../../../verification/osvvm/library/intelligence/training/lstm/output/accelerator_lstm_output_b_trainer/accelerator_testbench.vhd
+../../../../../../../../../../rtl/vhdl/code/pkg/accelerator_arithmetic_vhdl_pkg.vhd
+../../../../../../../../../../rtl/vhdl/code/pkg/accelerator_math_vhdl_pkg.vhd
+../../../../../../../../../../rtl/vhdl/code/pkg/accelerator_core_vhdl_pkg.vhd
+../../../../../../../../../../rtl/vhdl/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.vhd
+../../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/memory/accelerator_addressing.vhd
+../../../../../../../../../../rtl/vhdl/code/intelligence/modeling/dnc/top/accelerator_top.vhd
+../../../../../../../../../../rtl/vhdl/code/intelligence/training/lstm/accelerator_output_trainer.vhd
+../../../../../../../../../../verification/procedures/vhdl/library/dnc_accelerator_vectors.vhd
+../../../../../../../../../../verification/procedures/vhdl/application/intelligence/dnc_accelerator_intelligence_design.vhd
+../../../../../../../../../../verification/osvvm/library/dnc_accelerator_coverage_pkg.vhd
+../../../../../../../../../../verification/osvvm/application/intelligence/dnc_accelerator_intelligence_osvvm_design.vhd
+../../../../../../../../../../verification/osvvm/library/intelligence/dnc_accelerator_intelligence_osvvm_testbench.vhd

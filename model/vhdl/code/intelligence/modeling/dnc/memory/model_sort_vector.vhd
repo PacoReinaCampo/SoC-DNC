@@ -9,8 +9,8 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              Peripheral-DNC for MPSoC                                      --
+--              Differentiable Neural Computer for MPSoC                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -42,14 +42,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-use work.model_arithmetic_pkg.all;
-use work.model_math_pkg.all;
-use work.model_dnc_core_pkg.all;
+use work.model_arithmetic_vhdl_pkg.all;
+use work.model_dnc_core_vhdl_pkg.all;
 
 entity model_sort_vector is
   generic (
     DATA_SIZE    : integer := 64;
-    CONTROL_SIZE : integer := 64
+    CONTROL_SIZE : integer := 4
     );
   port (
     -- GLOBAL
@@ -75,60 +74,42 @@ entity model_sort_vector is
     );
 end entity;
 
-architecture model_sort_vector_urchitecture of model_sort_vector is
+architecture model_sort_vector_architecture of model_sort_vector is
 
   ------------------------------------------------------------------------------
   -- Functionality
   ------------------------------------------------------------------------------
 
-  -- Inputs:
-  -- U_IN [N]
-
-  -- Outputs:
-  -- PHI_OUT [N]
-
-  -- States:
-  -- INPUT_N_STATE, CLEAN_IN_N_STATE
-
-  -- OUTPUT_N_STATE, CLEAN_OUT_N_STATE
+  -- PHI_OUT = argsort(U_IN). Indices are unsigned integers.
+  -- Dimensions and scalar inputs are latched on START. Each request accepts one sample.
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  type controller_u_in_fsm is (
-    STARTER_U_IN_STATE,                 -- STEP 0
-    INPUT_U_IN_J_STATE,                 -- STEP 1
-    CLEAN_U_IN_J_STATE                  -- STEP 2
-    );
-
-  type controller_phi_out_fsm is (
-    STARTER_PHI_OUT_STATE,              -- STEP 0
-    CLEAN_PHI_OUT_J_STATE,              -- STEP 1
-    OUTPUT_PHI_OUT_J_STATE              -- STEP 2
+  constant MAX_DIM : positive := 2**CONTROL_SIZE-1;
+  type controller_fsm is (
+    STARTER_STATE,
+    INPUT_STATE,
+    SORT_START_STATE,
+    SORT_RANK_STATE,
+    SORT_STORE_STATE,
+    OUTPUT_STATE
     );
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
 
-  -- Finite State Machine
-  signal controller_u_in_fsm_int : controller_u_in_fsm;
+  signal state : controller_fsm;
+  signal len_n : natural range 0 to MAX_DIM;
+  signal idx_j : natural range 0 to MAX_DIM;
+  signal idx_k : natural range 0 to MAX_DIM;
+  signal count_u : natural range 0 to MAX_DIM;
 
-  signal controller_phi_out_fsm_int : controller_phi_out_fsm;
-
-  -- Buffer
-  signal vector_u_in_int : vector_buffer;
-
-  signal vector_phi_out_int : vector_buffer;
-
-  -- Control Internal
-  signal index_j_u_in_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal index_j_phi_out_loop : std_logic_vector(CONTROL_SIZE-1 downto 0);
-
-  signal data_u_in_enable_int : std_logic;
+  signal rank_int : natural range 0 to MAX_DIM;
+  signal u_buf : dnc_buffer(0 to MAX_DIM-1);
+  signal order_buf : dnc_buffer(0 to MAX_DIM-1);
 
 begin
 
@@ -136,147 +117,88 @@ begin
   -- Body
   ------------------------------------------------------------------------------
 
-  -- psi(t;j) = sort(u(t;j))
-
-  -- CONTROL
-  u_in_fsm : process(CLK, RST)
+  ctrl_fsm : process(CLK, RST)
   begin
     if (RST = '0') then
-      -- Control Outputs
-      U_OUT_ENABLE <= '0';
-
-      -- Control Internal
-      index_j_u_in_loop <= ZERO_CONTROL;
-
-      data_u_in_enable_int <= '0';
-    elsif (rising_edge(CLK)) then
-
-      case controller_u_in_fsm_int is
-        when STARTER_U_IN_STATE =>      -- STEP 0
-          -- Control Outputs
-          U_OUT_ENABLE <= '0';
-
-          if (START = '1') then
-            -- Control Internal
-            index_j_u_in_loop <= ZERO_CONTROL;
-
-            data_u_in_enable_int <= '0';
-
-            -- FSM Control
-            controller_u_in_fsm_int <= INPUT_U_IN_J_STATE;
-          end if;
-
-        when INPUT_U_IN_J_STATE =>      -- STEP 1
-
-          if (U_IN_ENABLE = '1') then
-            -- Data Inputs
-            vector_u_in_int(to_integer(unsigned(index_j_u_in_loop))) <= U_IN;
-
-            -- FSM Control
-            controller_u_in_fsm_int <= CLEAN_U_IN_J_STATE;
-          end if;
-
-          -- Control Outputs
-          U_OUT_ENABLE <= '0';
-
-        when CLEAN_U_IN_J_STATE =>      -- STEP 2
-
-          if (unsigned(index_j_u_in_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Internal
-            vector_phi_out_int <= function_model_sort_vector (
-              SIZE_N_IN => SIZE_N_IN,
-
-              vector_u_input => vector_u_in_int
-              );
-
-            -- Control Internal
-            index_j_u_in_loop <= ZERO_CONTROL;
-
-            data_u_in_enable_int <= '1';
-
-            -- FSM Control
-            controller_u_in_fsm_int <= STARTER_U_IN_STATE;
-          elsif (unsigned(index_j_u_in_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Control Internal
-            index_j_u_in_loop <= std_logic_vector(unsigned(index_j_u_in_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_u_in_fsm_int <= INPUT_U_IN_J_STATE;
-          end if;
-
-        when others =>
-          -- FSM Control
-          controller_u_in_fsm_int <= STARTER_U_IN_STATE;
-      end case;
-    end if;
-  end process;
-
-  phi_out_fsm : process(CLK, RST)
-  begin
-    if (RST = '0') then
-      -- Data Outputs
-      PHI_OUT <= ZERO_DATA;
-
-      -- Control Outputs
+      state <= STARTER_STATE;
       READY <= '0';
-
+      U_OUT_ENABLE <= '0';
       PHI_OUT_ENABLE <= '0';
+      PHI_OUT <= ZERO_DATA;
+      idx_j <= 0;
+      idx_k <= 0;
+      len_n <= 0;
+      count_u <= 0;
+    elsif rising_edge(CLK) then
+      READY <= '0';
+      U_OUT_ENABLE <= '0';
+      PHI_OUT_ENABLE <= '0';
+      case state is
 
-      -- Control Internal
-      index_j_phi_out_loop <= ZERO_CONTROL;
-
-    elsif (rising_edge(CLK)) then
-
-      case controller_phi_out_fsm_int is
-        when STARTER_PHI_OUT_STATE =>   -- STEP 0
-          if (data_u_in_enable_int = '1') then
-            -- Control Internal
-            index_j_phi_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_phi_out_fsm_int <= CLEAN_PHI_OUT_J_STATE;
+        when STARTER_STATE =>
+          if (START = '1') then
+            len_n <= to_integer(unsigned(SIZE_N_IN));
+            idx_j <= 0;
+            idx_k <= 0;
+            if (to_integer(unsigned(SIZE_N_IN)) = 0) then
+              READY <= '1';
+            else
+              count_u <= 0;
+              U_OUT_ENABLE <= '1';
+              state <= INPUT_STATE;
+            end if;
           end if;
 
-        when CLEAN_PHI_OUT_J_STATE =>   -- STEP 1
-          -- Control Outputs
-          PHI_OUT_ENABLE <= '0';
+        when INPUT_STATE =>
+          if (count_u < len_n and U_IN_ENABLE = '1') then
+            u_buf(count_u) <= U_IN;
+            count_u <= count_u + 1;
+            if (count_u + 1 < len_n) then
+              U_OUT_ENABLE <= '1';
+            end if;
+          end if;
+          if (count_u = len_n) then
+            state <= SORT_START_STATE;
+          end if;
 
-          -- FSM Control
-          controller_phi_out_fsm_int <= OUTPUT_PHI_OUT_J_STATE;
+        when SORT_START_STATE =>
+          -- Stable ascending permutation. Equal usages retain input order.
+          rank_int <= 0;
+          state <= SORT_RANK_STATE;
 
-        when OUTPUT_PHI_OUT_J_STATE =>  -- STEP 2
+        when SORT_RANK_STATE =>
+          if (fp_less(u_buf(idx_k), u_buf(idx_j)) or (u_buf(idx_k) = u_buf(idx_j) and idx_k < idx_j)) then
+            rank_int <= rank_int + 1;
+          end if;
+          if (idx_k + 1 = len_n) then
+            idx_k <= 0;
+            state <= SORT_STORE_STATE;
+          else
+            idx_k <= idx_k + 1;
+          end if;
 
-          if (unsigned(index_j_phi_out_loop) = unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            PHI_OUT <= vector_phi_out_int(to_integer(unsigned(index_j_phi_out_loop)));
+        when SORT_STORE_STATE =>
+          order_buf(rank_int) <= std_logic_vector(to_unsigned(idx_j, 64));
+          if (idx_j + 1 = len_n) then
+            idx_j <= 0;
+            state <= OUTPUT_STATE;
+          else
+            idx_j <= idx_j + 1;
+            state <= SORT_START_STATE;
+          end if;
 
-            -- Control Outputs
+        when OUTPUT_STATE =>
+          PHI_OUT <= order_buf(idx_j);
+          PHI_OUT_ENABLE <= '1';
+          if (idx_j + 1 = len_n) then
+            idx_j <= 0;
+            state <= STARTER_STATE;
             READY <= '1';
-
-            PHI_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_phi_out_loop <= ZERO_CONTROL;
-
-            -- FSM Control
-            controller_phi_out_fsm_int <= STARTER_PHI_OUT_STATE;
-          elsif (unsigned(index_j_phi_out_loop) < unsigned(SIZE_N_IN)-unsigned(ONE_CONTROL)) then
-            -- Data Outputs
-            PHI_OUT <= vector_phi_out_int(to_integer(unsigned(index_j_phi_out_loop)));
-
-            -- Control Outputs
-            PHI_OUT_ENABLE <= '1';
-
-            -- Control Internal
-            index_j_phi_out_loop <= std_logic_vector(unsigned(index_j_phi_out_loop) + unsigned(ONE_CONTROL));
-
-            -- FSM Control
-            controller_phi_out_fsm_int <= CLEAN_PHI_OUT_J_STATE;
+          else
+            idx_j <= idx_j + 1;
           end if;
 
-        when others =>
-          -- FSM Control
-          controller_phi_out_fsm_int <= STARTER_PHI_OUT_STATE;
+        when others => state <= STARTER_STATE;
       end case;
     end if;
   end process;

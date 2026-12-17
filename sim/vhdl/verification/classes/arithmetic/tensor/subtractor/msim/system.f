@@ -42,6 +42,12 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../verification/classes/application/arithmetic/tensor/subtractor/accelerator_design.sv
-
-../../../../../../../../verification/classes/library/arithmetic/tensor/subtractor/accelerator_testbench.sv
+../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_multiplier.sv
+../../../../../../../../rtl/verilog/code/arithmetic/integer/tensor/accelerator_tensor_integer_subtractor.sv
+../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../verification/tasks/verilog/application/arithmetic/dnc_accelerator_arithmetic_design.sv
+../../../../../../../../verification/classes/library/dnc_accelerator_classes_pkg.sv
+../../../../../../../../verification/classes/application/arithmetic/dnc_accelerator_arithmetic_classes_design.sv
+../../../../../../../../verification/classes/library/arithmetic/dnc_accelerator_arithmetic_classes_testbench.sv

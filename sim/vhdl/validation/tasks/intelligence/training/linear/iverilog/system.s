@@ -42,6 +42,12 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/uvm/application/arithmetic/scalar/adder/accelerator_design.sv
-
-../../../../../../../validation/uvm/application/arithmetic/scalar/adder/accelerator_testbench.sv
+../../../../../../../../model/verilog/code/pkg/model_arithmetic_verilog_pkg.sv
+../../../../../../../../model/verilog/code/pkg/model_math_verilog_pkg.sv
+../../../../../../../../model/verilog/code/pkg/model_dnc_core_verilog_pkg.sv
+../../../../../../../../model/verilog/code/arithmetic/integer/scalar/model_scalar_integer_adder.sv
+../../../../../../../../model/verilog/code/intelligence/modeling/dnc/memory/model_addressing.sv
+../../../../../../../../model/verilog/code/intelligence/modeling/dnc/top/model_top.sv
+../../../../../../../../validation/tasks/verilog/library/dnc_model_vectors.sv
+../../../../../../../../validation/tasks/verilog/application/intelligence/dnc_model_intelligence_design.sv
+../../../../../../../../validation/tasks/verilog/library/intelligence/dnc_model_intelligence_tasks_testbench.sv

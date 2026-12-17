@@ -1,0 +1,13 @@
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_arithmetic_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_math_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/pkg/accelerator_core_verilog_pkg.sv
+../../../../../../../../../rtl/verilog/code/arithmetic/integer/scalar/accelerator_scalar_integer_adder.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/memory/accelerator_addressing.sv
+../../../../../../../../../rtl/verilog/code/intelligence/modeling/dnc/top/accelerator_top.sv
+../../../../../../../../../rtl/verilog/code/architecture/pu/common/accelerator_pu.sv
+../../../../../../../../../rtl/verilog/code/architecture/pu/interface/wb/accelerator_pu_wb.sv
+../../../../../../../../../verification/tasks/verilog/library/dnc_accelerator_vectors.sv
+../../../../../../../../../verification/tasks/verilog/application/architecture/pu/common/dnc_accelerator_pu_steps.sv
+../../../../../../../../../verification/tasks/verilog/application/architecture/pu/interface/wb/dnc_accelerator_pu_wb_design.sv
+../../../../../../../../../verification/tasks/verilog/library/architecture/pu/common/dnc_accelerator_pu_tasks_clock.sv
+../../../../../../../../../verification/tasks/verilog/library/architecture/pu/interface/wb/dnc_accelerator_pu_wb_tasks_testbench.sv
